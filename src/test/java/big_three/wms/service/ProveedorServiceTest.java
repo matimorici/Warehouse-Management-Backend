@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.DadoDeBajaException;
 import java.time.LocalDateTime;
 import org.mockito.ArgumentCaptor;
 import big_three.wms.repository.ProveedorReactivacionRepository;
@@ -66,7 +67,7 @@ class ProveedorServiceTest {
 
     @Test
     void create_success_returnsDto() {
-        when(proveedorRepository.existsByCuit("20-12345678-9")).thenReturn(false);
+        when(proveedorRepository.findByCuit("20-12345678-9")).thenReturn(Optional.empty());
         when(proveedorRepository.save(any(Proveedor.class))).thenAnswer(inv -> {
             Proveedor saved = inv.getArgument(0);
             saved.setIdProveedor(1L);
@@ -83,13 +84,27 @@ class ProveedorServiceTest {
 
     @Test
     void create_duplicateCuit_throws() {
-        when(proveedorRepository.existsByCuit("20-12345678-9")).thenReturn(true);
+        when(proveedorRepository.findByCuit("20-12345678-9")).thenReturn(Optional.of(proveedor(3L, "20-12345678-9")));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> proveedorService.create(dto("20-12345678-9")));
 
         assertTrue(ex.getMessage().contains("20-12345678-9"));
-        assertTrue(ex.getMessage().contains("puede estar dado de baja"));
+        verify(proveedorRepository, never()).save(any());
+    }
+
+    @Test
+    void create_cuitOfDeletedSupplier_throwsWithIdToReactivate() {
+        Proveedor borrado = proveedor(3L, "20-12345678-9");
+        borrado.setFechaBaja(LocalDateTime.of(2026, 3, 1, 10, 0));
+        when(proveedorRepository.findByCuit("20-12345678-9")).thenReturn(Optional.of(borrado));
+
+        DadoDeBajaException ex = assertThrows(DadoDeBajaException.class,
+                () -> proveedorService.create(dto("20-12345678-9")));
+
+        assertEquals("PROVEEDOR_DADO_DE_BAJA", ex.getCodigo());
+        assertEquals("idProveedor", ex.getCampoId());
+        assertEquals(3L, ex.getId());
         verify(proveedorRepository, never()).save(any());
     }
 

@@ -63,6 +63,9 @@ cambio. Hay un commit por archivo, en el mismo orden.
 - `POST /api/usuarios` con el CUIL de un usuario dado de baja responde **409** con
   `codigo: "USUARIO_DADO_DE_BAJA"` e `idUsuario`; para resolverlo,
   `POST /api/usuarios/{idUsuario}/reactivar`.
+- Lo mismo para productos (código de barras → `PRODUCTO_DADO_DE_BAJA`, `idProducto`) y
+  proveedores (CUIT → `PROVEEDOR_DADO_DE_BAJA`, `idProveedor`); nuevos
+  `POST /api/{productos,proveedores,ubicaciones}/{id}/reactivar`.
 
 ## Decisiones tomadas
 

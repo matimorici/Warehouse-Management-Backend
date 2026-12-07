@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.DadoDeBajaException;
 import big_three.wms.repository.ProveedorReactivacionRepository;
 import big_three.wms.model.ProveedorReactivacion;
 import big_three.wms.exception.NotFoundException;
@@ -39,10 +40,13 @@ public class ProveedorService {
     }
 
     public ProveedorResponseDTO create(ProveedorCreateDTO dto) {
-        if (proveedorRepository.existsByCuit(dto.getCuit())) {
-            throw new IllegalArgumentException(
-                    "Ya existe un proveedor con ese CUIT (puede estar dado de baja): " + dto.getCuit());
-        }
+        proveedorRepository.findByCuit(dto.getCuit()).ifPresent(existente -> {
+            // Dado de baja: ofrecer reactivarlo (409 con el id) en vez de crear otro.
+            if (existente.getFechaBaja() != null) {
+                throw DadoDeBajaException.proveedor(existente.getIdProveedor(), dto.getCuit());
+            }
+            throw new IllegalArgumentException("Ya existe un proveedor con ese CUIT: " + dto.getCuit());
+        });
         Proveedor p = new Proveedor();
         p.setCuit(dto.getCuit());
         p.setRazonSocial(dto.getRazonSocial());

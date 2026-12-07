@@ -59,14 +59,15 @@ public class GlobalExceptionHandler {
                 "idProveedor", e.getIdProveedor()));
     }
 
-    // Alta con el CUIL de un usuario dado de baja: el frontend puede ofrecer reactivarlo
-    // (POST /api/usuarios/{idUsuario}/reactivar).
-    @ExceptionHandler(UsuarioDadoDeBajaException.class)
-    public ResponseEntity<Map<String, Object>> handleUsuarioDadoDeBaja(UsuarioDadoDeBajaException e) {
+    // Alta con el dato único (CUIL, CUIT, código de barras) de un registro dado de baja: el
+    // frontend puede ofrecer reactivarlo (POST .../{id}/reactivar). Cubre usuarios, productos
+    // y proveedores; el nombre del campo del id depende de la entidad.
+    @ExceptionHandler(DadoDeBajaException.class)
+    public ResponseEntity<Map<String, Object>> handleDadoDeBaja(DadoDeBajaException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
                 "error", e.getMessage(),
-                "codigo", UsuarioDadoDeBajaException.CODIGO,
-                "idUsuario", e.getIdUsuario()));
+                "codigo", e.getCodigo(),
+                e.getCampoId(), e.getId()));
     }
 
     @ExceptionHandler(ConflictException.class)

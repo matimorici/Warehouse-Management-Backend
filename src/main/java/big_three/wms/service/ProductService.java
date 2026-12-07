@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.DadoDeBajaException;
 import big_three.wms.repository.ProductoReactivacionRepository;
 import big_three.wms.model.ProductoReactivacion;
 import big_three.wms.exception.ConflictException;
@@ -58,11 +59,14 @@ public class ProductService {
         OrigenCodigoBarras origen;
 
         if (dto.getCodigoBarras() != null && !dto.getCodigoBarras().isBlank()) {
-            if (productRepository.existsByCodigoBarras(dto.getCodigoBarras())) {
+            productRepository.findByCodigoBarras(dto.getCodigoBarras()).ifPresent(existente -> {
+                // Dado de baja: ofrecer reactivarlo (409 con el id) en vez de crear otro.
+                if (existente.getFechaBaja() != null) {
+                    throw DadoDeBajaException.producto(existente.getIdProducto(), dto.getCodigoBarras());
+                }
                 throw new IllegalArgumentException(
-                        "Ya existe un producto con ese código de barras (puede estar dado de baja): "
-                                + dto.getCodigoBarras());
-            }
+                        "Ya existe un producto con ese código de barras: " + dto.getCodigoBarras());
+            });
             codigoBarras = dto.getCodigoBarras();
             origen = OrigenCodigoBarras.FABRICANTE;
         } else {

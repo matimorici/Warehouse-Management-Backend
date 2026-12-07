@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.DadoDeBajaException;
 import big_three.wms.repository.ProductoReactivacionRepository;
 import big_three.wms.model.ProductoReactivacion;
 import big_three.wms.exception.ConflictException;
@@ -104,7 +105,7 @@ class ProductServiceTest {
     @Test
     void create_withBarcode_setsFabricanteAndStock() {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
-        when(productRepository.existsByCodigoBarras("779123")).thenReturn(false);
+        when(productRepository.findByCodigoBarras("779123")).thenReturn(Optional.empty());
         savedProductMock(3L, "779123");
 
         ProductResponseDTO response = productService.create(dto("779123", null));
@@ -125,7 +126,7 @@ class ProductServiceTest {
     @Test
     void create_withBarcode_setsProvidedDisponibleAndZeroPendiente() {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
-        when(productRepository.existsByCodigoBarras("779123")).thenReturn(false);
+        when(productRepository.findByCodigoBarras("779123")).thenReturn(Optional.empty());
         savedProductMock(3L, "779123");
 
         ProductResponseDTO response = productService.create(dto("779123", 10));
@@ -162,12 +163,28 @@ class ProductServiceTest {
     @Test
     void create_duplicateBarcode_throws() {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
-        when(productRepository.existsByCodigoBarras("779123")).thenReturn(true);
+        when(productRepository.findByCodigoBarras("779123")).thenReturn(Optional.of(activeProduct(5L)));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> productService.create(dto("779123", null)));
 
         assertTrue(ex.getMessage().contains("779123"));
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void create_barcodeOfDeletedProduct_throwsWithIdToReactivate() {
+        when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
+        Product borrado = activeProduct(5L);
+        borrado.setFechaBaja(LocalDateTime.of(2026, 3, 1, 10, 0));
+        when(productRepository.findByCodigoBarras("779123")).thenReturn(Optional.of(borrado));
+
+        DadoDeBajaException ex = assertThrows(DadoDeBajaException.class,
+                () -> productService.create(dto("779123", null)));
+
+        assertEquals("PRODUCTO_DADO_DE_BAJA", ex.getCodigo());
+        assertEquals("idProducto", ex.getCampoId());
+        assertEquals(5L, ex.getId());
         verify(productRepository, never()).save(any());
     }
 

@@ -38,6 +38,27 @@ Todos:
 - **Ubicación**: sin condiciones. Vuelve vacía: los movimientos viejos que la tenían como
   destino siguen en el historial.
 
+### Alta con el dato de un registro dado de baja
+
+Igual que con el CUIL de usuarios (17): si se da de alta un producto con el **código de
+barras** de uno dado de baja, o un proveedor con el **CUIT** de uno dado de baja, la
+respuesta es **409** con lo necesario para ofrecer la reactivación:
+
+```json
+{ "error": "Ya existe un producto dado de baja con el código de barras 779123. Se puede reactivar.",
+  "codigo": "PRODUCTO_DADO_DE_BAJA", "idProducto": 5 }
+```
+
+```json
+{ "error": "Ya existe un proveedor dado de baja con el CUIT 30-71234567-8. Se puede reactivar.",
+  "codigo": "PROVEEDOR_DADO_DE_BAJA", "idProveedor": 3 }
+```
+
+Si el registro existente está activo, sigue siendo 400. Las tres entidades usan la misma
+excepción (`DadoDeBajaException`, de la que ahora hereda `UsuarioDadoDeBajaException`) y
+un solo handler; cambia el código y el nombre del campo del id. Las ubicaciones no tienen
+un dato único, así que no aplica.
+
 ### Auditoría
 
 Igual que con los usuarios, la auditoría de bajas
@@ -58,6 +79,10 @@ ubicaciones). Probado en PostgreSQL con los filtros `TODAS`, `PROVEEDOR` y `UBIC
 - `model/{Producto,Proveedor,Ubicacion}Reactivacion.java` y sus repositorios.
 - `service/ProductService.java`, `service/ProveedorService.java`,
   `service/LocationService.java`: método `reactivar`.
+- `exception/DadoDeBajaException.java` (nuevo; `UsuarioDadoDeBajaException` hereda de ella)
+  y un handler único en `GlobalExceptionHandler`.
+- `ProductRepository.findByCodigoBarras`, `ProveedorRepository.findByCuit`; el alta en
+  `ProductService` y `ProveedorService` distingue activo / dado de baja.
 - `controller/ProductController.java`, `controller/ProveedorController.java`,
   `controller/LocationController.java`: `POST /{id}/reactivar`.
 - `repository/ReportRepository.java`: auditoría de bajas con las reactivaciones.

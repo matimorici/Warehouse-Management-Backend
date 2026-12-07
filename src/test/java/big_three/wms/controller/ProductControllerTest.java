@@ -1,5 +1,6 @@
 package big_three.wms.controller;
 
+import big_three.wms.exception.DadoDeBajaException;
 import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -271,5 +272,18 @@ class ProductControllerTest {
         mockMvc.perform(post("/api/productos/1/reactivar").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idProducto").value(1));
+    }
+
+    @Test
+    void create_barcodeOfDeletedProduct_returns409WithIdToReactivate() throws Exception {
+        when(productService.create(any())).thenThrow(DadoDeBajaException.producto(5L, "779123"));
+
+        mockMvc.perform(post("/api/productos")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("PRODUCTO_DADO_DE_BAJA"))
+                .andExpect(jsonPath("$.idProducto").value(5));
     }
 }
