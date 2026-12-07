@@ -254,6 +254,15 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
+    void create_repeatedProduct_throwsBeforeSaving() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.create(orderDto(1L, line(2L, 1), line(2L, 4))));
+
+        assertTrue(ex.getMessage().contains("repetido"));
+        verify(purchaseOrderRepository, never()).save(any());
+    }
+
+    @Test
     void update_notFound_throws() {
         when(purchaseOrderRepository.findById(99L)).thenReturn(Optional.empty());
 

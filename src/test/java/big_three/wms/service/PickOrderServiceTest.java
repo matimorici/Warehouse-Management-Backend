@@ -141,6 +141,16 @@ class PickOrderServiceTest {
     }
 
     @Test
+    void create_repeatedProduct_throwsBeforeSaving() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> pickOrderService.create(orderDto(line(1L, 2), line(1L, 3))));
+
+        assertTrue(ex.getMessage().contains("repetido"));
+        verify(pickOrderRepository, never()).save(any());
+        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+    }
+
+    @Test
     void create_unknownUser_throws() {
         when(currentUserProvider.requireCurrentUserId()).thenReturn(9L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(9L)).thenReturn(false);

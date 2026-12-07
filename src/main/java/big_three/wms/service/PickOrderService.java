@@ -16,7 +16,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -46,6 +48,7 @@ public class PickOrderService {
 
     @Transactional
     public PickOrderResponseDTO create(PickOrderCreateDTO dto) {
+        rechazarProductosRepetidos(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto);
         // El operario de la orden es siempre el usuario de la sesión, nunca un id del body.
         Long idUsuario = currentUserProvider.requireCurrentUserId();
         if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(idUsuario)) {
@@ -92,6 +95,7 @@ public class PickOrderService {
     @Transactional
     public PickOrderResponseDTO update(Long id, PickOrderCreateDTO dto) {
         PickOrder order = findActiveOrThrow(id);
+        rechazarProductosRepetidos(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto);
 
         // La edición cambia solo las líneas: el operario que hizo el retiro se conserva.
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
@@ -135,6 +139,19 @@ public class PickOrderService {
         order.setFechaBaja(LocalDateTime.now());
         order.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         pickOrderRepository.save(order);
+    }
+
+    // La PK de las líneas es (orden, producto): un producto repetido haría fallar el INSERT
+    // con un error de base de datos (500). Se rechaza antes con un mensaje claro.
+    private static <T> void rechazarProductosRepetidos(List<T> lineas, Function<T, Long> idProducto) {
+        Set<Long> vistos = new HashSet<>();
+        for (T linea : lineas) {
+            Long id = idProducto.apply(linea);
+            if (!vistos.add(id)) {
+                throw new IllegalArgumentException(
+                        "El producto " + id + " está repetido en la orden; unificá las cantidades en una sola línea");
+            }
+        }
     }
 
     // Los ajustes de stock se aplican siempre en orden de idProducto: si dos órdenes tocan los
