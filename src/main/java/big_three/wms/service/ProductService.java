@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Product;
 import big_three.wms.model.PurchaseOrder;
 import big_three.wms.model.Product.OrigenCodigoBarras;
@@ -45,7 +46,7 @@ public class ProductService {
     @Transactional
     public ProductResponseDTO create(ProductCreateDTO dto) {
         Proveedor proveedor = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(dto.getIdProveedor())
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
 
         String codigoBarras;
         OrigenCodigoBarras origen;
@@ -83,9 +84,9 @@ public class ProductService {
     @Transactional
     public ProductResponseDTO update(Long id, ProductCreateDTO dto) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
         Proveedor proveedor = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(dto.getIdProveedor())
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
 
         if (dto.getCodigoBarras() != null && !dto.getCodigoBarras().isBlank()) {
             if (!p.getCodigoBarras().equals(dto.getCodigoBarras()) &&
@@ -157,7 +158,7 @@ public class ProductService {
 
     public ProductResponseDTO findById(Long id) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
         Stock stock = stockRepository.findById(id).orElse(null);
         return convertToResponseDTO(p, stock);
     }
@@ -165,7 +166,7 @@ public class ProductService {
     @Transactional
     public void deleteById(Long id) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado para eliminar"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado para eliminar"));
 
         Stock stock = stockRepository.findById(id).orElse(null);
         if (stock != null && stock.getCantidadDisponible() > 0) {
@@ -189,7 +190,7 @@ public class ProductService {
     @Transactional
     public void ajustarStock(Long idProducto, int deltaDisponible, int deltaPendiente) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
         aplicarAjuste(idProducto, deltaDisponible, deltaPendiente);
     }
@@ -218,7 +219,7 @@ public class ProductService {
     private RuntimeException motivoAjusteRechazado(Long idProducto, int deltaDisponible) {
         Stock stock = stockRepository.findById(idProducto).orElse(null);
         if (stock == null) {
-            return new RuntimeException("Stock no encontrado para producto " + idProducto);
+            return new NotFoundException("Stock no encontrado para producto " + idProducto);
         }
         if (stock.getCantidadDisponible() + deltaDisponible < 0) {
             return new RuntimeException("Stock disponible insuficiente para producto " + idProducto);
@@ -228,10 +229,10 @@ public class ProductService {
 
     public StockResponseDTO findStockByIdProducto(Long idProducto) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
         Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
+                .orElseThrow(() -> new NotFoundException("Stock no encontrado para producto " + idProducto));
         return new StockResponseDTO(stock.getIdProducto(), stock.getFechaHora(),
                 stock.getCantidadDisponible(), stock.getCantidadPendiente());
     }
@@ -239,10 +240,10 @@ public class ProductService {
     @Transactional
     public StockResponseDTO updateStock(Long idProducto, StockUpdateDTO dto) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
         Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
+                .orElseThrow(() -> new NotFoundException("Stock no encontrado para producto " + idProducto));
         if (dto.getCantidadDisponible() != null) {
             stock.setCantidadDisponible(dto.getCantidadDisponible());
         }

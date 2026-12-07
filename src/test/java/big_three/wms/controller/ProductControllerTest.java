@@ -1,5 +1,7 @@
 package big_three.wms.controller;
 
+import big_three.wms.exception.NotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
 import big_three.wms.config.SecurityConfig;
 import big_three.wms.dto.ProductResponseDTO;
 import big_three.wms.dto.StockResponseDTO;
@@ -106,16 +108,41 @@ class ProductControllerTest {
     }
 
     @Test
-    void create_productNotFound_returns500WithError() throws Exception {
+    void create_productNotFound_returns404WithError() throws Exception {
         when(productService.create(any()))
-                .thenThrow(new RuntimeException("Proveedor no encontrado"));
+                .thenThrow(new NotFoundException("Proveedor no encontrado"));
+
+        mockMvc.perform(post("/api/productos")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Proveedor no encontrado"));
+    }
+
+    @Test
+    void create_dataIntegrityViolation_returns409WithoutSql() throws Exception {
+        when(productService.create(any()))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"producto_codigo_barras_key\""));
+
+        mockMvc.perform(post("/api/productos")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("La operación entra en conflicto con datos existentes"));
+    }
+
+    @Test
+    void create_runtimeWithoutMessage_returns500WithGenericError() throws Exception {
+        when(productService.create(any())).thenThrow(new RuntimeException());
 
         mockMvc.perform(post("/api/productos")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.error").value("Proveedor no encontrado"));
+                .andExpect(jsonPath("$.error").value("Error interno del servidor"));
     }
 
     @Test
@@ -202,12 +229,12 @@ class ProductControllerTest {
     }
 
     @Test
-    void getBarcode_productNotFound_returns500WithError() throws Exception {
+    void getBarcode_productNotFound_returns404WithError() throws Exception {
         when(barcodeService.getBarcodePng(1L))
-                .thenThrow(new RuntimeException("Producto no encontrado"));
+                .thenThrow(new NotFoundException("Producto no encontrado"));
 
         mockMvc.perform(get("/api/productos/1/barcode"))
-                .andExpect(status().isInternalServerError())
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Producto no encontrado"));
     }
 }

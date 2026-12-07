@@ -110,7 +110,7 @@ Conteos actuales: 11 entidades, 10 controllers, 23 DTOs de API + 11 DTOs de repo
 - **Product create** (`ProductService.create`): if `codigoBarras` is provided and unique → `origen = FABRICANTE`; if blank/null → generates `INT-XXXXXX` via `nextval('codigo_interno_seq')` and `origen = INTERNO`. Also creates a `Stock` row (defaults to 0). Duplicate barcode → `IllegalArgumentException`. The sequence is created by migration `V1__create_schema.sql` (`codigo_interno_seq`).
 - **Product update** (`update`): also upserts the `Stock` row (creates with 0s if missing). Existing product + no new barcode keeps its barcode/origen. A soft-deleted product is treated as nonexistent (`RuntimeException("Producto no encontrado")`), and the provider must be active.
 - **Product delete** (`deleteById`): logical delete. Finds the active product (missing or already deleted → `RuntimeException("Producto no encontrado para eliminar")`), blocks when `Stock.cantidadDisponible > 0` (`IllegalArgumentException("No se puede dar de baja un producto con stock disponible")`; a missing stock row counts as 0), blocks when the product is in an active `PENDIENTE` purchase order (`IllegalArgumentException("No se puede dar de baja un producto incluido en órdenes de compra pendientes")`), then sets `fechaBaja`/`idUsuarioBaja` and saves. It does **not** delete the product or the `Stock` row. `cantidadPendiente` is not checked.
-- **Barcode generation** (`BarcodeService.getBarcodePng`): renders the product's `codigoBarras` as a CODE_128 PNG via ZXing (`MultiFormatWriter` + `MatrixToImageWriter`, 300x120, black-on-white) for `GET /api/productos/{id}/barcode`; throws `RuntimeException("Producto no encontrado")` → 500 if the product is missing **or soft-deleted**, and a `RuntimeException` if encoding/`ImageIO` fails.
+- **Barcode generation** (`BarcodeService.getBarcodePng`): renders the product's `codigoBarras` as a CODE_128 PNG via ZXing (`MultiFormatWriter` + `MatrixToImageWriter`, 300x120, black-on-white) for `GET /api/productos/{id}/barcode`; throws `NotFoundException("Producto no encontrado")` → 404 if the product is missing **or soft-deleted**, and a `RuntimeException` if encoding/`ImageIO` fails.
 - **PickOrder create** (`PickOrderService.create`): takes `idUsuario` from the session (`currentUserProvider.requireCurrentUserId()`), validates that it and every `idProducto` are **active** (soft-deleted = nonexistent; `"Usuario no encontrado"` / `"Producto no encontrado: <id>"`), saves order + lines, then calls `productService.ajustarStock(idProducto, -cantidad, +cantidad)` → `disponible -= cantidad`, `pendiente += cantidad`; throws if `disponible` would go negative. `update` applies the same product checks and keeps the original `idUsuario`.
 - **PickOrder update** (`update`): reverses old lines' stock, deletes the already-fetched lines, saves new lines, and applies new stock deltas. No stale-data risk: it reuses the fetched line list instead of re-querying (TODO item 7 / Known issues #11).
 - **Stock adjustments**: `ProductService.ajustarStock` (new movement: requires an active product) and `ProductService.revertirStock` (undoing a movement already applied when an order is edited or deleted: does **not** require the product to be active, so old orders never get stuck). Both run a single atomic `UPDATE` (`StockRepository.ajustarCantidades`). See `docs/correcciones/01-stock-atomico.md` and `03-bajas-de-producto-y-ordenes.md`.
@@ -135,7 +135,7 @@ Conteos actuales: 11 entidades, 10 controllers, 23 DTOs de API + 11 DTOs de repo
 - **SupplierRating findBySupplier** (`SupplierRatingService.findBySupplier`): validates the supplier is **active** (`existsByIdProveedorAndFechaBajaIsNull`), then returns its ratings (empty list if none).
 - **SupplierRating update** (`SupplierRatingService.update`): does **not** change `idSupplier` (the DTO field is ignored on `PUT`) — only `deliveryTime`, `deliveryMethod`, `priceQualityRatio`, and refreshes `dateTime`; throws `RuntimeException("Valoración no encontrada")` if the rating is missing.
 - **SupplierRating delete** (`SupplierRatingService.deleteById`): checks `existsById` first and throws `RuntimeException("Valoración no encontrada para eliminar")` otherwise.
-- **PhysicalMovement create** (`PhysicalMovementService.create`): **append-only** — only records a movement event; there are no update/delete paths (no `PUT`/`DELETE` endpoints). Validates that the product, source location (only when provided), destination location, and user are **active** (soft-deleted = nonexistent) — each failure throws `IllegalArgumentException` (→ 400, unlike the rest of the app's "no encontrado" which is `RuntimeException` → 500) — and stamps `dateTime`=now server-side (`LocalDateTime.now()`). Does **not touch `Stock`**.
+- **PhysicalMovement create** (`PhysicalMovementService.create`): **append-only** — only records a movement event; there are no update/delete paths (no `PUT`/`DELETE` endpoints). Validates that the product, source location (only when provided), destination location, and user are **active** (soft-deleted = nonexistent) — each failure throws `NotFoundException` (→ 404, like the rest of the app) — and stamps `dateTime`=now server-side (`LocalDateTime.now()`). Does **not touch `Stock`**.
 - **PhysicalMovement reads** (`findAll`, `findByIdProduct`, `findByIdUser`, `findByDateTimeRange`): list events (newest first) or filtered by product, user, or date range (`from`+`to` both required, else → 400); records are never modified.
 - **Response DTOs never include the password hash.** Login (`AuthController.login`) authenticates through `AuthenticationManager`; `UserService.findByCuil` only builds the user DTO. The session cookie is the only credential issued: no token in the response body.
 
@@ -169,7 +169,7 @@ CORS is global (see `SecurityConfig`), not per controller. All routes under `/ap
 | DELETE | `/api/productos/{id}` | No | — | 204 |
 | GET | `/api/productos/{id}/stock` | No | — | `StockResponseDTO` |
 | PUT | `/api/productos/{id}/stock` | No | `StockUpdateDTO`: `cantidadDisponible`?, `cantidadPendiente`? | `StockResponseDTO` |
-| GET | `/api/productos/{id}/barcode` | No | — | `image/png` bytes (ZXing CODE_128 of the product's `codigoBarras`); 500 `{"error"}` if the product is missing |
+| GET | `/api/productos/{id}/barcode` | No | — | `image/png` bytes (ZXing CODE_128 of the product's `codigoBarras`); 404 `{"error"}` if the product is missing |
 
 `ProductResponseDTO`: `idProducto`, `nombreProducto`, `descripcionProducto`, `codigoBarras`, `idProveedor`, `origenCodigoBarras`, `cantidadDisponible`, `cantidadPendiente`, `stockFechaHora`.
 
@@ -228,7 +228,7 @@ CORS is global (see `SecurityConfig`), not per controller. All routes under `/ap
 | PUT | `/api/valoraciones-proveedor/{id}` | No | `SupplierRatingCreateDTO` | `SupplierRatingResponseDTO` |
 | DELETE | `/api/valoraciones-proveedor/{id}` | No | — | 204 |
 
-`SupplierRatingResponseDTO`: `id`, `dateTime`, `idSupplier`, `deliveryTime`, `deliveryMethod`, `priceQualityRatio`. When the `?idSupplier=` query param is present, the controller delegates to `findBySupplier` (validates the supplier exists → 500 via `RuntimeException`); otherwise `findAll`. The `GET /{id}` path takes precedence over the `?idSupplier=` filter when both are given on the same URL.
+`SupplierRatingResponseDTO`: `id`, `dateTime`, `idSupplier`, `deliveryTime`, `deliveryMethod`, `priceQualityRatio`. When the `?idSupplier=` query param is present, the controller delegates to `findBySupplier` (validates the supplier exists → 404 via `NotFoundException`); otherwise `findAll`. The `GET /{id}` path takes precedence over the `?idSupplier=` filter when both are given on the same URL.
 
 ### Movimientos físicos — `PhysicalMovementController`
 
@@ -299,7 +299,10 @@ Seguridad y tests:
   - `InvalidCredentialsException` → 401
   - `IllegalArgumentException` (duplicate CUIL/CUIT/barcode, soft-delete business rules such as stock/active products/last admin, report validation such as a negative threshold) → 400
   - `MethodArgumentTypeMismatchException` (e.g. `umbral=abc`) → 400 with `{"error": "El parámetro '<nombre>' tiene un valor inválido"}`. This handler exists specifically so type mismatches do not fall into the generic `RuntimeException` → 500 handler.
-  - `RuntimeException` (e.g. "Producto no encontrado") → 500
+  - `NotFoundException` (every "... no encontrado/a" in the services: missing or soft-deleted resource, also when it is referenced from the body) → 404
+  - `DataIntegrityViolationException` (a DB constraint rejected the write) → 409 with a generic message; the SQL detail is only logged
+  - `RuntimeException` (any other business error) → 500; logged with stack trace; a `null` message becomes `"Error interno del servidor"`
+- Where the text below says `RuntimeException("... no encontrado")`, the actual type is now `NotFoundException` (a `RuntimeException` subclass) → 404. See `docs/correcciones/06-codigos-de-error.md`.
 - Bean Validation failures → 400 with Spring's default field-error structure.
 - `InvalidCredentialsException` exists solely for login; the duplicate-email/duplicate-CUIL/duplicate-barcode checks throw `IllegalArgumentException`.
 
@@ -311,7 +314,7 @@ Seguridad y tests:
 4. **PickOrder.idUsuario is raw Long** (`PickOrder.java:25`): no JPA-level referential integrity with `User`. — **INTENTIONAL** (see TODO item 17): the DB FK is the only guard; mapping a `@ManyToOne` would force lazy-loading `User` when building responses, conflicting with `open-in-view=false` and rippling into `PickOrderResponseDTO`/`PickOrderService`. Revisit if order responses ever need the user object.
 5. ~~**Empty Validations class**~~ **FIXED**: `util/Validations.java` deleted (no callers).
 6. ~~**Dead code in User.java**~~ **FIXED**: commented-out `@OneToMany` blocks and stale header comments removed from `model/User.java`.
-7. ~~**No global exception handler**~~ **FIXED**: `GlobalExceptionHandler` `@ControllerAdvice` maps `InvalidCredentialsException` → 401, `IllegalArgumentException` → 400, `RuntimeException` → 500.
+7. ~~**No global exception handler**~~ **FIXED**: `GlobalExceptionHandler` `@ControllerAdvice` maps `InvalidCredentialsException` → 401, `IllegalArgumentException` → 400, `NotFoundException` → 404, `DataIntegrityViolationException` → 409, `RuntimeException` → 500.
 8. ~~**Unused dependencies in pom.xml**~~ **FIXED**: `h2` and `mysql-connector-j` removed — only PostgreSQL is used. (Note: ZXing stays — kept intentionally for planned barcode generation.)
 9. ~~**No real authentication**~~ **FIXED**: session-based login is implemented with `AuthenticationManager` + `HttpSessionSecurityContextRepository`; the login response sets `JSESSIONID`, logout invalidates the session, CSRF is enabled, and role rules protect the routes (see Security).
 10. ~~**Single test**~~ **UPDATED**: the suite is no longer a lone `contextLoads()`. Every service has a Mockito unit test (`@ExtendWith(MockitoExtension.class)`) and every controller a `@WebMvcTest` (see `src/test/java/big_three/wms/service/` and `controller/`). The only `@SpringBootTest` left is `WmsApplicationTests.contextLoads()` — see #12.

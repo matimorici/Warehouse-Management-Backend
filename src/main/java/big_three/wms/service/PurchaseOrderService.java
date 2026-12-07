@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineResponseDTO;
@@ -49,11 +50,11 @@ public class PurchaseOrderService {
     public PurchaseOrderResponseDTO create(PurchaseOrderCreateDTO dto) {
         rechazarProductosRepetidos(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct);
         if (!proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(dto.getIdSupplier())) {
-            throw new RuntimeException("Proveedor no encontrado");
+            throw new NotFoundException("Proveedor no encontrado");
         }
         for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(line.getIdProduct())) {
-                throw new RuntimeException("Producto no encontrado: " + line.getIdProduct());
+                throw new NotFoundException("Producto no encontrado: " + line.getIdProduct());
             }
         }
 
@@ -119,11 +120,11 @@ public class PurchaseOrderService {
         rechazarProductosRepetidos(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct);
 
         if (!proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(dto.getIdSupplier())) {
-            throw new RuntimeException("Proveedor no encontrado");
+            throw new NotFoundException("Proveedor no encontrado");
         }
         for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(line.getIdProduct())) {
-                throw new RuntimeException("Producto no encontrado: " + line.getIdProduct());
+                throw new NotFoundException("Producto no encontrado: " + line.getIdProduct());
             }
         }
 
@@ -182,9 +183,9 @@ public class PurchaseOrderService {
 
     private PurchaseOrder findActiveOrThrow(Long id) {
         PurchaseOrder purchaseOrder = purchaseOrderRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Orden de compra no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Orden de compra no encontrada"));
         if (purchaseOrder.getDeletedDateTime() != null) {
-            throw new RuntimeException("Orden de compra no encontrada");
+            throw new NotFoundException("Orden de compra no encontrada");
         }
         return purchaseOrder;
     }

@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Proveedor;
 import big_three.wms.model.PurchaseOrder;
 import big_three.wms.dto.ProveedorCreateDTO;
@@ -56,13 +57,13 @@ public class ProveedorService {
 
     public ProveedorResponseDTO findById(Long id) {
         Proveedor p = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
         return convertToResponseDTO(p);
     }
 
     public ProveedorResponseDTO update(Long id, ProveedorCreateDTO dto) {
         Proveedor p = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
         if (!p.getCuit().equals(dto.getCuit()) && proveedorRepository.existsByCuit(dto.getCuit())) {
             throw new IllegalArgumentException(
                     "Ya existe un proveedor con ese CUIT (puede estar dado de baja): " + dto.getCuit());
@@ -79,7 +80,7 @@ public class ProveedorService {
     @Transactional
     public void deleteById(Long id) {
         Proveedor p = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado para eliminar"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado para eliminar"));
 
         boolean hasActiveProducts = productRepository.existsByProveedor_IdProveedorAndFechaBajaIsNull(id);
         boolean hasPendingPurchaseOrders = purchaseOrderRepository

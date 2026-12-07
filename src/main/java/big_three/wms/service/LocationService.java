@@ -1,6 +1,7 @@
 package big_three.wms.service;
 
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Location;
 import big_three.wms.dto.LocationCreateDTO;
 import big_three.wms.dto.LocationResponseDTO;
@@ -40,12 +41,12 @@ public class LocationService {
     }
     public LocationResponseDTO findById(Long id) {
         Location l = locationRepository.findByIdAndDeletedDateTimeIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Ubicación no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Ubicación no encontrada"));
         return convertToResponseDTO(l);
     }
     public LocationResponseDTO update(Long id, LocationCreateDTO dto) {
         Location l = locationRepository.findByIdAndDeletedDateTimeIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Ubicación no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Ubicación no encontrada"));
         l.setName(dto.getName());
         Location updated = locationRepository.save(l);
         return convertToResponseDTO(updated);
@@ -53,7 +54,7 @@ public class LocationService {
     @Transactional
     public void deleteById(Long id) {
         Location l = locationRepository.findByIdAndDeletedDateTimeIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Ubicación no encontrada para eliminar"));
+                .orElseThrow(() -> new NotFoundException("Ubicación no encontrada para eliminar"));
 
         if (locationRepository.existsActiveProductCurrentlyInLocation(id)) {
             throw new IllegalArgumentException("No se puede dar de baja una ubicación que contiene productos");

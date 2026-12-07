@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.User;
 import big_three.wms.dto.UserCreateDTO;
 import big_three.wms.dto.UserResponseDTO;
@@ -49,7 +50,7 @@ public class UserService {
     @Transactional
     public void deleteById(Long id) {
         User u = userRepository.findByIdUsuarioAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado para eliminar"));
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado para eliminar"));
 
         Long currentUserId = currentUserProvider.requireCurrentUserId();
         if (id.equals(currentUserId)) {
@@ -73,7 +74,7 @@ public class UserService {
 
     public UserResponseDTO findById(Long id) {
         User u = userRepository.findByIdUsuarioAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
         return convertToResponseDTO(u);
     }
 

@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PhysicalMovementCreateDTO;
 import big_three.wms.dto.PhysicalMovementResponseDTO;
 import big_three.wms.model.PhysicalMovement;
@@ -40,18 +41,18 @@ public class PhysicalMovementService {
     @Transactional
     public PhysicalMovementResponseDTO create(PhysicalMovementCreateDTO dto) {
         productRepository.findByIdProductoAndFechaBajaIsNull(dto.getIdProduct())
-                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
         if (dto.getIdLocationFrom() != null) {
             Long idLocationFrom = dto.getIdLocationFrom();
             locationRepository.findByIdAndDeletedDateTimeIsNull(idLocationFrom)
-                    .orElseThrow(() -> new IllegalArgumentException("Ubicación de origen no encontrada"));
+                    .orElseThrow(() -> new NotFoundException("Ubicación de origen no encontrada"));
         }
         locationRepository.findByIdAndDeletedDateTimeIsNull(dto.getIdLocationTo())
-                .orElseThrow(() -> new IllegalArgumentException("Ubicación de destino no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Ubicación de destino no encontrada"));
         // Quien registra el movimiento es el usuario de la sesión, nunca un id del body.
         Long idUser = currentUserProvider.requireCurrentUserId();
         userRepository.findByIdUsuarioAndFechaBajaIsNull(idUser)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
 
         PhysicalMovement movement = new PhysicalMovement();
         movement.setIdProduct(dto.getIdProduct());

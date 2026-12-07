@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Product;
 import big_three.wms.repository.ProductRepository;
 import com.google.zxing.BarcodeFormat;
@@ -29,7 +30,7 @@ public class BarcodeService {
 
     public byte[] getBarcodePng(Long idProducto) {
         Product product = productRepository.findByIdProductoAndFechaBajaIsNull(idProducto)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
 
         try {
             BitMatrix matrix = new MultiFormatWriter()

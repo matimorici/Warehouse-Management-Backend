@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PickOrderCreateDTO;
 import big_three.wms.dto.PickOrderLineCreateDTO;
 import big_three.wms.dto.PickOrderLineResponseDTO;
@@ -52,11 +53,11 @@ public class PickOrderService {
         // El operario de la orden es siempre el usuario de la sesión, nunca un id del body.
         Long idUsuario = currentUserProvider.requireCurrentUserId();
         if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(idUsuario)) {
-            throw new RuntimeException("Usuario no encontrado");
+            throw new NotFoundException("Usuario no encontrado");
         }
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(lineaRetiro.getIdProducto())) {
-                throw new RuntimeException("Producto no encontrado: " + lineaRetiro.getIdProducto());
+                throw new NotFoundException("Producto no encontrado: " + lineaRetiro.getIdProducto());
             }
         }
 
@@ -100,7 +101,7 @@ public class PickOrderService {
         // La edición cambia solo las líneas: el operario que hizo el retiro se conserva.
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(lineaRetiro.getIdProducto())) {
-                throw new RuntimeException("Producto no encontrado: " + lineaRetiro.getIdProducto());
+                throw new NotFoundException("Producto no encontrado: " + lineaRetiro.getIdProducto());
             }
         }
 
@@ -162,9 +163,9 @@ public class PickOrderService {
 
     private PickOrder findActiveOrThrow(Long id) {
         PickOrder order = pickOrderRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Orden de retiro no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Orden de retiro no encontrada"));
         if (order.getFechaBaja() != null) {
-            throw new RuntimeException("Orden de retiro no encontrada");
+            throw new NotFoundException("Orden de retiro no encontrada");
         }
         return order;
     }

@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PhysicalMovementCreateDTO;
 import big_three.wms.dto.PhysicalMovementResponseDTO;
 import big_three.wms.model.Location;
@@ -92,7 +93,7 @@ class PhysicalMovementServiceTest {
     void create_productNotFound_throws() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -103,7 +104,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de origen no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -131,7 +132,7 @@ class PhysicalMovementServiceTest {
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de destino no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -145,7 +146,7 @@ class PhysicalMovementServiceTest {
         when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -155,7 +156,7 @@ class PhysicalMovementServiceTest {
     void create_deletedProductIsTreatedAsNotFound() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -167,7 +168,7 @@ class PhysicalMovementServiceTest {
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de destino no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -181,7 +182,7 @@ class PhysicalMovementServiceTest {
         when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
