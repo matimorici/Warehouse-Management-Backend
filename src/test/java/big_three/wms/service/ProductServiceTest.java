@@ -460,7 +460,7 @@ class ProductServiceTest {
     @Test
     void findAll_includesStockAndOnlyActiveProducts() {
         when(productRepository.findByFechaBajaIsNull()).thenReturn(List.of(activeProduct(1L)));
-        when(stockRepository.findAll()).thenReturn(List.of(stock(1L, 5, 3)));
+        when(stockRepository.findAllById(List.of(1L))).thenReturn(List.of(stock(1L, 5, 3)));
 
         List<ProductResponseDTO> response = productService.findAll();
 
@@ -469,6 +469,7 @@ class ProductServiceTest {
         assertEquals(3, response.get(0).getCantidadPendiente());
         verify(productRepository).findByFechaBajaIsNull();
         verify(productRepository, never()).findAll();
+        verify(stockRepository, never()).findAll();
         verify(stockRepository, never()).findById(any());
     }
 

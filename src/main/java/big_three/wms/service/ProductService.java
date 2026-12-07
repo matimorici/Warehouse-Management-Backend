@@ -148,10 +148,13 @@ public class ProductService {
     }
 
     public List<ProductResponseDTO> findAll() {
-        Map<Long, Stock> stockById = stockRepository.findAll().stream()
+        List<Product> activos = productRepository.findByFechaBajaIsNull();
+        // Solo el stock de los productos que se van a mostrar (antes traía también el de los
+        // dados de baja). Siguen siendo 2 consultas en total, sin N+1.
+        List<Long> ids = activos.stream().map(Product::getIdProducto).toList();
+        Map<Long, Stock> stockById = stockRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(Stock::getIdProducto, stock -> stock));
-        return productRepository.findByFechaBajaIsNull()
-                .stream()
+        return activos.stream()
                 .map(p -> convertToResponseDTO(p, stockById.get(p.getIdProducto())))
                 .collect(Collectors.toList());
     }
