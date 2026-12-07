@@ -91,6 +91,30 @@ class UserServiceTest {
     }
 
     @Test
+    void create_cuilWithoutHyphens_isStoredNormalized() {
+        UserCreateDTO dto = validCreateDto();
+        dto.setCuil("20123456789");
+        when(userRepository.existsByCuil("20-12345678-9")).thenReturn(false);
+        when(passwordEncoder.encode(dto.getContrasena())).thenReturn("hashed-bcrypt");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponseDTO response = userService.create(dto);
+
+        assertEquals("20-12345678-9", response.getCuil());
+        verify(userRepository).save(argThat(u -> "20-12345678-9".equals(u.getCuil())));
+    }
+
+    @Test
+    void create_sameCuilInOtherFormat_isDuplicate() {
+        UserCreateDTO dto = validCreateDto();
+        dto.setCuil("20123456789");
+        when(userRepository.existsByCuil("20-12345678-9")).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> userService.create(dto));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void create_duplicateCuil_throws() {
         UserCreateDTO dto = validCreateDto();
         when(userRepository.existsByCuil(dto.getCuil())).thenReturn(true);

@@ -25,7 +25,7 @@ public class User {
 	    @Column(nullable = false, length = 150)
 	    private String apellido;
 	   
-	    @Column(nullable = false, length = 20)
+	    @Column(nullable = false, unique = true, length = 20)
 	    private String cuil;
 
 		@Column(nullable = false)

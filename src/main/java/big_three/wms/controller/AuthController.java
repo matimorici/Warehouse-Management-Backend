@@ -1,5 +1,6 @@
 package big_three.wms.controller;
 
+import big_three.wms.util.Cuil;
 import big_three.wms.dto.LoginRequestDTO;
 import big_three.wms.dto.UserResponseDTO;
 import big_three.wms.exception.InvalidCredentialsException;
@@ -48,26 +49,28 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<UserResponseDTO> login(@Valid @RequestBody LoginRequestDTO dto, HttpServletRequest request, HttpServletResponse response) {
-        if (loginAttemptService.isBlocked(dto.getCuil())){
-            log.warn("Login bloqueado por intentos fallidos: cuil={} ip={}", safeCuil(dto.getCuil()), request.getRemoteAddr());
+        // Con o sin guiones es el mismo CUIL (y el mismo contador de intentos fallidos).
+        String cuil = Cuil.normalizar(dto.getCuil());
+        if (loginAttemptService.isBlocked(cuil)){
+            log.warn("Login bloqueado por intentos fallidos: cuil={} ip={}", safeCuil(cuil), request.getRemoteAddr());
             throw new TooManyAttemptsException("Demasiados intentos fallidos");
         }
-        Authentication authRequest = new UsernamePasswordAuthenticationToken(dto.getCuil(), dto.getContrasena());
+        Authentication authRequest = new UsernamePasswordAuthenticationToken(cuil, dto.getContrasena());
         Authentication authResult;
         try {
             authResult = authenticationManager.authenticate(authRequest);
         }catch(AuthenticationException authException) {
-            loginAttemptService.recordFailure(dto.getCuil());
-            log.warn("Login fallido: cuil={} ip={}", safeCuil(dto.getCuil()), request.getRemoteAddr());
+            loginAttemptService.recordFailure(cuil);
+            log.warn("Login fallido: cuil={} ip={}", safeCuil(cuil), request.getRemoteAddr());
             throw new InvalidCredentialsException("CUIL o contraseña incorrectos");
         }
-        loginAttemptService.recordSuccess(dto.getCuil());
+        loginAttemptService.recordSuccess(cuil);
         SecurityContext context = SecurityContextHolder.getContext();
         context.setAuthentication(authResult);
         HttpSessionSecurityContextRepository sessionSecurity = new HttpSessionSecurityContextRepository();
         sessionSecurity.saveContext(context, request, response);
-        UserResponseDTO responseDTO = userService.findByCuil(dto.getCuil());
-        log.info("Login exitoso: cuil={} ip={}", safeCuil(dto.getCuil()), request.getRemoteAddr());
+        UserResponseDTO responseDTO = userService.findByCuil(cuil);
+        log.info("Login exitoso: cuil={} ip={}", safeCuil(cuil), request.getRemoteAddr());
         return ResponseEntity.ok(responseDTO);
     }
 

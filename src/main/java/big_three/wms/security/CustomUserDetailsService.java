@@ -1,5 +1,6 @@
 package big_three.wms.security;
 
+import big_three.wms.util.Cuil;
 import big_three.wms.repository.UserRepository;
 import big_three.wms.model.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -16,7 +17,8 @@ public class CustomUserDetailsService implements UserDetailsService{
     }
 
     public UserDetails loadUserByUsername(String username) {
-        User u = userRepository.findByCuil(username)
+        // El usuario puede escribir el CUIL con o sin guiones.
+        User u = userRepository.findByCuil(Cuil.normalizar(username))
                 .orElseThrow(() -> new UsernameNotFoundException("Cuil inexistente"));
 
         UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()

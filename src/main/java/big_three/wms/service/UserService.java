@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.util.Cuil;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.User;
 import big_three.wms.dto.UserCreateDTO;
@@ -32,15 +33,17 @@ public class UserService {
     }
 
     public UserResponseDTO create(UserCreateDTO dto) {
-        if (userRepository.existsByCuil(dto.getCuil())) {
+        // Mismo formato siempre (XX-XXXXXXXX-X): con y sin guiones son el mismo CUIL.
+        String cuil = Cuil.normalizar(dto.getCuil());
+        if (userRepository.existsByCuil(cuil)) {
             throw new IllegalArgumentException(
-                    "Ya existe un usuario con ese CUIL (puede estar dado de baja): " + dto.getCuil());
+                    "Ya existe un usuario con ese CUIL (puede estar dado de baja): " + cuil);
         }
 
         User u = new User();
         u.setNombre(dto.getNombre());
         u.setApellido(dto.getApellido());
-        u.setCuil(dto.getCuil());
+        u.setCuil(cuil);
         u.setRol(dto.getRol() != null ? dto.getRol() : Role.OPERARIO);
         u.setContrasena(passwordEncoder.encode(dto.getContrasena()));
         User savedUser = userRepository.save(u);
@@ -79,7 +82,7 @@ public class UserService {
     }
 
     public UserResponseDTO findByCuil(String cuil) {
-        User u = userRepository.findByCuilAndFechaBajaIsNull(cuil)
+        User u = userRepository.findByCuilAndFechaBajaIsNull(Cuil.normalizar(cuil))
                 .orElseThrow(() -> new InvalidCredentialsException("CUIL o contraseña incorrectos"));
         return convertToResponseDTO(u);
     }
