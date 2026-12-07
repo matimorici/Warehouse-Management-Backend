@@ -59,6 +59,16 @@ public class GlobalExceptionHandler {
                 "idProveedor", e.getIdProveedor()));
     }
 
+    // Alta con el CUIL de un usuario dado de baja: el frontend puede ofrecer reactivarlo
+    // (POST /api/usuarios/{idUsuario}/reactivar).
+    @ExceptionHandler(UsuarioDadoDeBajaException.class)
+    public ResponseEntity<Map<String, Object>> handleUsuarioDadoDeBaja(UsuarioDadoDeBajaException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "codigo", UsuarioDadoDeBajaException.CODIGO,
+                "idUsuario", e.getIdUsuario()));
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, String>> handleConflict(ConflictException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));

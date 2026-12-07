@@ -1,5 +1,6 @@
 package big_three.wms.controller;
 
+import big_three.wms.exception.UsuarioDadoDeBajaException;
 import big_three.wms.config.SecurityConfig;
 import big_three.wms.dto.UserResponseDTO;
 import big_three.wms.model.Role;
@@ -95,5 +96,28 @@ class UserControllerTest {
         mockMvc.perform(get("/api/usuarios"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nombre").value("Juan"));
+    }
+
+    @Test
+    void reactivar_returns200() throws Exception {
+        when(userService.reactivar(5L)).thenReturn(
+                new UserResponseDTO(5L, "Juan", "Perez", "20-12345678-9", Role.OPERARIO));
+
+        mockMvc.perform(post("/api/usuarios/5/reactivar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUsuario").value(5));
+    }
+
+    @Test
+    void create_cuilOfDeletedUser_returns409WithIdToReactivate() throws Exception {
+        when(userService.create(any())).thenThrow(new UsuarioDadoDeBajaException(5L, "20-12345678-9"));
+
+        mockMvc.perform(post("/api/usuarios")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("USUARIO_DADO_DE_BAJA"))
+                .andExpect(jsonPath("$.idUsuario").value(5));
     }
 }

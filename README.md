@@ -102,6 +102,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `POST` | `/api/auth/logout` | Cierra la sesión |
 | `POST` | `/api/usuarios` | Crea un usuario |
 | `GET` | `/api/usuarios[/{id}]` | Lista usuarios activos o busca uno por ID |
+| `POST` | `/api/usuarios/{id}/reactivar` | Reactiva un usuario dado de baja (queda registrado) |
 | `DELETE` | `/api/usuarios/{id}` | Baja lógica del usuario |
 | `POST` | `/api/productos` | Crea un producto y su stock |
 | `GET` | `/api/productos[/{id}]` | Lista productos con stock o busca uno por ID |

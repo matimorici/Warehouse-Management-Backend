@@ -131,7 +131,7 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
   - [X] `PickOrderService`, `PurchaseOrderService`, `PhysicalMovementService`, `SupplierRatingService` y `BarcodeService`: chequeos de recurso activo y mensajes existentes.
   - [X] Tests de services/controllers/seguridad y documentación (`AGENTS.md`, `README.md`).
 - [ ] **Pendientes de baja lógica (post-1B).**
-  - [ ] Reactivación: no hay endpoint ni flujo para volver a activar una fila dada de baja (habría que limpiar `fecha_baja`/`id_usuario_baja` con reglas de negocio).
+  - [X] Reactivación de usuarios: `POST /api/usuarios/{id}/reactivar` con historial en `usuario_reactivacion` (`docs/correcciones/17-reactivar-usuarios.md`). Productos, proveedores y ubicaciones siguen sin reactivación.
   - [ ] Sesiones abiertas: una sesión iniciada antes de la baja sigue válida hasta expirar (90 min); evaluar invalidación explícita de sesiones al dar de baja un usuario.
   - [X] Auditoría de bajas: `GET /api/reportes/auditoria/bajas` (prompt 5) consulta las bajas de las seis tablas. Sigue sin haber historial de creación/modificación ni de cambios posteriores a la baja.
 - [X] **2 — Reportes de inventario (prompt 2).**

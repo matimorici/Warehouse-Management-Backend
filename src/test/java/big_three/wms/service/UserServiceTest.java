@@ -1,5 +1,10 @@
 package big_three.wms.service;
 
+import org.mockito.ArgumentCaptor;
+import big_three.wms.repository.UsuarioReactivacionRepository;
+import big_three.wms.model.UsuarioReactivacion;
+import big_three.wms.exception.NotFoundException;
+import big_three.wms.exception.UsuarioDadoDeBajaException;
 import big_three.wms.dto.UserCreateDTO;
 import big_three.wms.dto.UserResponseDTO;
 import big_three.wms.exception.InvalidCredentialsException;
@@ -33,6 +38,9 @@ class UserServiceTest {
 
     @Mock
     private CurrentUserProvider currentUserProvider;
+
+    @Mock
+    private UsuarioReactivacionRepository usuarioReactivacionRepository;
 
     @InjectMocks
     private UserService userService;
@@ -94,7 +102,7 @@ class UserServiceTest {
     void create_cuilWithoutHyphens_isStoredNormalized() {
         UserCreateDTO dto = validCreateDto();
         dto.setCuil("20123456789");
-        when(userRepository.existsByCuil("20-12345678-9")).thenReturn(false);
+        when(userRepository.findByCuil("20-12345678-9")).thenReturn(Optional.empty());
         when(passwordEncoder.encode(dto.getContrasena())).thenReturn("hashed-bcrypt");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -108,7 +116,7 @@ class UserServiceTest {
     void create_sameCuilInOtherFormat_isDuplicate() {
         UserCreateDTO dto = validCreateDto();
         dto.setCuil("20123456789");
-        when(userRepository.existsByCuil("20-12345678-9")).thenReturn(true);
+        when(userRepository.findByCuil("20-12345678-9")).thenReturn(Optional.of(user(5L, "20-12345678-9", "hash")));
 
         assertThrows(IllegalArgumentException.class, () -> userService.create(dto));
         verify(userRepository, never()).save(any());
@@ -117,13 +125,65 @@ class UserServiceTest {
     @Test
     void create_duplicateCuil_throws() {
         UserCreateDTO dto = validCreateDto();
-        when(userRepository.existsByCuil(dto.getCuil())).thenReturn(true);
+        when(userRepository.findByCuil(dto.getCuil())).thenReturn(Optional.of(user(5L, dto.getCuil(), "hash")));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> userService.create(dto));
 
         assertTrue(ex.getMessage().contains(dto.getCuil()));
-        assertTrue(ex.getMessage().contains("puede estar dado de baja"));
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void create_cuilOfDeletedUser_throwsWithIdToReactivate() {
+        UserCreateDTO dto = validCreateDto();
+        User borrado = user(5L, dto.getCuil(), "hash");
+        borrado.setFechaBaja(LocalDateTime.of(2026, 3, 1, 10, 0));
+        when(userRepository.findByCuil(dto.getCuil())).thenReturn(Optional.of(borrado));
+
+        UsuarioDadoDeBajaException ex = assertThrows(UsuarioDadoDeBajaException.class, () -> userService.create(dto));
+
+        assertEquals(5L, ex.getIdUsuario());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void reactivar_deletedUser_clearsBajaAndRecordsHistory() {
+        User borrado = user(5L, "20-12345678-9", "hash");
+        LocalDateTime baja = LocalDateTime.of(2026, 3, 1, 10, 0);
+        borrado.setFechaBaja(baja);
+        borrado.setIdUsuarioBaja(2L);
+        when(userRepository.findById(5L)).thenReturn(Optional.of(borrado));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(1L);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponseDTO response = userService.reactivar(5L);
+
+        assertNull(response.getFechaBaja());
+        assertNull(borrado.getFechaBaja());
+        assertNull(borrado.getIdUsuarioBaja());
+        ArgumentCaptor<UsuarioReactivacion> captor = ArgumentCaptor.forClass(UsuarioReactivacion.class);
+        verify(usuarioReactivacionRepository).save(captor.capture());
+        assertEquals(5L, captor.getValue().getIdUsuario());
+        assertEquals(baja, captor.getValue().getFechaBajaAnterior());
+        assertEquals(2L, captor.getValue().getIdUsuarioBajaAnterior());
+        assertEquals(1L, captor.getValue().getIdUsuarioReactivacion());
+        assertNotNull(captor.getValue().getFechaReactivacion());
+    }
+
+    @Test
+    void reactivar_activeUser_throws() {
+        when(userRepository.findById(5L)).thenReturn(Optional.of(user(5L, "20-12345678-9", "hash")));
+
+        assertThrows(IllegalArgumentException.class, () -> userService.reactivar(5L));
+        verify(usuarioReactivacionRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void reactivar_unknownUser_throwsNotFound() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class, () -> userService.reactivar(99L));
     }
 
     @Test

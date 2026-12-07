@@ -417,6 +417,19 @@ public interface ReportRepository extends Repository<Product, Long> {
                   AND u.fecha_baja >= :from
                   AND u.fecha_baja < :toExclusive
                 UNION ALL
+                -- Bajas de usuarios que después se reactivaron (V11): ya no están en
+                -- usuario.fecha_baja, pero la baja ocurrió y tiene que seguir auditada.
+                SELECT CAST('USUARIO' AS VARCHAR),
+                       CAST(r.id_usuario AS BIGINT),
+                       CAST(CONCAT(u.nombre, ' ', u.apellido, ' (', u.cuil, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM usuario_reactivacion r
+                JOIN usuario u ON u.id_usuario = r.id_usuario
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
                 SELECT CAST('PRODUCTO' AS VARCHAR),
                        CAST(p.id_producto AS BIGINT),
                        CAST(CONCAT(p.nombre_producto, ' (', p.codigo_barras, ')') AS VARCHAR),

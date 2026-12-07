@@ -79,6 +79,8 @@ class RoleAuthorizationTest {
             "GET,/api/movimientos-fisicos,OPERARIO,true",
             "GET,/api/productos,ADMINISTRADOR,true",
             "GET,/api/productos,ANONIMO,false",
+            "POST,/api/usuarios/1/reactivar,ADMINISTRADOR,true",
+            "POST,/api/usuarios/1/reactivar,OPERARIO,false",
             "GET,/api/productos/1/proveedores,OPERARIO,true",
             "POST,/api/productos/1/proveedores/2,OPERARIO,true",
             "DELETE,/api/productos/1/proveedores/2,ADMINISTRADOR,true",

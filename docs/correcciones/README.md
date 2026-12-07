@@ -22,6 +22,8 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 11 | [11-pendiente-no-editable.md](11-pendiente-no-editable.md) | `cantidadPendiente` deja de editarse a mano (alta/edición de producto y ajuste de stock), para que siempre coincida con las órdenes de compra. |
 | 12 | [12-errores-de-negocio.md](12-errores-de-negocio.md) | Stock insuficiente / orden cancelada → 409; el 500 genérico ya no muestra detalles internos. |
 | 13 | [13-proveedores-por-producto.md](13-proveedores-por-producto.md) | Las órdenes de compra solo aceptan productos del proveedor; un producto puede tener proveedores adicionales (V8) y el 409 trae los ids para ofrecer asociarlo. |
+| 16 | [16-cuil-unico.md](16-cuil-unico.md) | CUIL `UNIQUE` en la base (V10) y normalizado a `XX-XXXXXXXX-X`; con o sin guiones es el mismo usuario, también en el login. |
+| 17 | [17-reactivar-usuarios.md](17-reactivar-usuarios.md) | `POST /api/usuarios/{id}/reactivar` con historial (V11); el alta con el CUIL de alguien dado de baja ofrece reactivarlo. |
 
 ## Rendimiento
 
@@ -56,6 +58,10 @@ cambio. Hay un commit por archivo, en el mismo orden.
   en lugar de un array (**incompatible**).
 - Los reportes por período traen el header `X-Reporte-Datos-Hasta`; nuevo
   `POST /api/reportes/refrescar` para actualizarlos al momento.
+- El CUIL se puede escribir con o sin guiones (alta y login); se guarda como `XX-XXXXXXXX-X`.
+- `POST /api/usuarios` con el CUIL de un usuario dado de baja responde **409** con
+  `codigo: "USUARIO_DADO_DE_BAJA"` e `idUsuario`; para resolverlo,
+  `POST /api/usuarios/{idUsuario}/reactivar`.
 
 ## Decisiones tomadas
 
@@ -69,7 +75,7 @@ cambio. Hay un commit por archivo, en el mismo orden.
 
 ## Pendiente
 
-- **`usuario.cuil` como `UNIQUE`** en la base, después de verificar que no hay
-  duplicados (ver 07).
+- CUIL duplicados reales (casos de ANSES): hoy la base los rechaza; propuesta en 16.
+- Reactivación de productos, proveedores y ubicaciones (hoy solo usuarios, ver 17).
 - Si el backend llega a correr en más de una instancia: ShedLock para el refresco de
   reportes (ver 15).
