@@ -81,17 +81,6 @@ class PhysicalMovementControllerTest {
     }
 
     @Test
-    void create_missingIdUser_returns400() throws Exception {
-        mockMvc.perform(post("/api/movimientos-fisicos")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"idProduct": 1, "idLocationFrom": 10, "idLocationTo": 20}
-                                """))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void create_serviceThrows_returns400() throws Exception {
         when(movementService.create(any())).thenThrow(new IllegalArgumentException("Product not found"));
 

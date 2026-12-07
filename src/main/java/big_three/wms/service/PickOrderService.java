@@ -46,7 +46,9 @@ public class PickOrderService {
 
     @Transactional
     public PickOrderResponseDTO create(PickOrderCreateDTO dto) {
-        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(dto.getIdUsuario())) {
+        // El operario de la orden es siempre el usuario de la sesión, nunca un id del body.
+        Long idUsuario = currentUserProvider.requireCurrentUserId();
+        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(idUsuario)) {
             throw new RuntimeException("Usuario no encontrado");
         }
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
@@ -56,7 +58,7 @@ public class PickOrderService {
         }
 
         PickOrder order = new PickOrder();
-        order.setIdUsuario(dto.getIdUsuario());
+        order.setIdUsuario(idUsuario);
         order.setFechaHora(LocalDateTime.now());
         PickOrder savedOrder = pickOrderRepository.save(order);
 
@@ -91,17 +93,12 @@ public class PickOrderService {
     public PickOrderResponseDTO update(Long id, PickOrderCreateDTO dto) {
         PickOrder order = findActiveOrThrow(id);
 
-        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(dto.getIdUsuario())) {
-            throw new RuntimeException("Usuario no encontrado");
-        }
+        // La edición cambia solo las líneas: el operario que hizo el retiro se conserva.
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(lineaRetiro.getIdProducto())) {
                 throw new RuntimeException("Producto no encontrado: " + lineaRetiro.getIdProducto());
             }
         }
-
-        order.setIdUsuario(dto.getIdUsuario());
-        pickOrderRepository.save(order);
 
         List<PickOrderLine> oldLines = pickOrderLineRepository.findByIdOrdenRetiro(id);
         for (PickOrderLine oldLine : porProducto(oldLines, PickOrderLine::getIdProducto)) {

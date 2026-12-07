@@ -7,6 +7,7 @@ import big_three.wms.repository.LocationRepository;
 import big_three.wms.repository.PhysicalMovementRepository;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.UserRepository;
+import big_three.wms.security.CurrentUserProvider;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -22,15 +23,18 @@ public class PhysicalMovementService {
     private final ProductRepository productRepository;
     private final LocationRepository locationRepository;
     private final UserRepository userRepository;
+    private final CurrentUserProvider currentUserProvider;
 
     public PhysicalMovementService(PhysicalMovementRepository movementRepository,
                                    ProductRepository productRepository,
                                    LocationRepository locationRepository,
-                                   UserRepository userRepository) {
+                                   UserRepository userRepository,
+                                   CurrentUserProvider currentUserProvider) {
         this.movementRepository = movementRepository;
         this.productRepository = productRepository;
         this.locationRepository = locationRepository;
         this.userRepository = userRepository;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @Transactional
@@ -44,7 +48,9 @@ public class PhysicalMovementService {
         }
         locationRepository.findByIdAndDeletedDateTimeIsNull(dto.getIdLocationTo())
                 .orElseThrow(() -> new IllegalArgumentException("Ubicación de destino no encontrada"));
-        userRepository.findByIdUsuarioAndFechaBajaIsNull(dto.getIdUser())
+        // Quien registra el movimiento es el usuario de la sesión, nunca un id del body.
+        Long idUser = currentUserProvider.requireCurrentUserId();
+        userRepository.findByIdUsuarioAndFechaBajaIsNull(idUser)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
 
         PhysicalMovement movement = new PhysicalMovement();
@@ -52,7 +58,7 @@ public class PhysicalMovementService {
         movement.setDateTime(LocalDateTime.now());
         movement.setIdLocationFrom(dto.getIdLocationFrom());
         movement.setIdLocationTo(dto.getIdLocationTo());
-        movement.setIdUser(dto.getIdUser());
+        movement.setIdUser(idUser);
 
         PhysicalMovement saved = movementRepository.save(movement);
         return convertToResponseDTO(saved);

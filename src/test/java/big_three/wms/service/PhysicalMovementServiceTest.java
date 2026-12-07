@@ -10,6 +10,7 @@ import big_three.wms.repository.LocationRepository;
 import big_three.wms.repository.PhysicalMovementRepository;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.UserRepository;
+import big_three.wms.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -40,6 +41,9 @@ class PhysicalMovementServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private PhysicalMovementService movementService;
 
@@ -48,7 +52,6 @@ class PhysicalMovementServiceTest {
         dto.setIdProduct(1L);
         dto.setIdLocationFrom(10L);
         dto.setIdLocationTo(20L);
-        dto.setIdUser(30L);
         return dto;
     }
 
@@ -67,6 +70,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.of(new User()));
         when(movementRepository.save(any(PhysicalMovement.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -109,6 +113,7 @@ class PhysicalMovementServiceTest {
     void create_withoutSourceLocation_skipsSourceValidation() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.of(new User()));
         when(movementRepository.save(any(PhysicalMovement.class))).thenAnswer(inv -> inv.getArgument(0));
         PhysicalMovementCreateDTO dto = dto();
@@ -137,6 +142,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
@@ -172,6 +178,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));

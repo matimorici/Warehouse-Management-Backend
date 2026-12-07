@@ -54,9 +54,8 @@ class PickOrderServiceTest {
         return line;
     }
 
-    private PickOrderCreateDTO orderDto(Long idUsuario, PickOrderLineCreateDTO... lines) {
+    private PickOrderCreateDTO orderDto(PickOrderLineCreateDTO... lines) {
         PickOrderCreateDTO dto = new PickOrderCreateDTO();
-        dto.setIdUsuario(idUsuario);
         dto.setLineasRetiro(List.of(lines));
         return dto;
     }
@@ -85,6 +84,7 @@ class PickOrderServiceTest {
     }
 
     private void stubUserAndProductsExist() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(1L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
@@ -101,7 +101,7 @@ class PickOrderServiceTest {
         List<PickOrderLine> lines = List.of(savedLine(10L, 1L, 2), savedLine(10L, 2L, 5));
         when(pickOrderLineRepository.findByIdOrdenRetiro(10L)).thenReturn(lines);
 
-        PickOrderResponseDTO response = pickOrderService.create(orderDto(1L, line(1L, 2), line(2L, 5)));
+        PickOrderResponseDTO response = pickOrderService.create(orderDto(line(1L, 2), line(2L, 5)));
 
         assertEquals(10L, response.getIdOrdenRetiro());
         assertEquals(2, response.getLineasRetiro().size());
@@ -114,11 +114,39 @@ class PickOrderServiceTest {
     }
 
     @Test
+    void create_usesSessionUserAsOperario() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(4L);
+        when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(4L)).thenReturn(true);
+        when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
+        when(pickOrderRepository.save(any(PickOrder.class))).thenAnswer(inv -> {
+            PickOrder order = inv.getArgument(0);
+            order.setIdOrdenRetiro(10L);
+            return order;
+        });
+
+        PickOrderResponseDTO response = pickOrderService.create(orderDto(line(1L, 2)));
+
+        assertEquals(4L, response.getIdUsuario());
+    }
+
+    @Test
+    void update_keepsOriginalOperario() {
+        when(pickOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L)));
+        when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+
+        PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(line(2L, 4)));
+
+        assertEquals(1L, response.getIdUsuario());
+        verify(currentUserProvider, never()).requireCurrentUserId();
+    }
+
+    @Test
     void create_unknownUser_throws() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(9L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(9L)).thenReturn(false);
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pickOrderService.create(orderDto(9L, line(1L, 2))));
+                () -> pickOrderService.create(orderDto(line(1L, 2))));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(pickOrderRepository, never()).save(any());
@@ -126,11 +154,12 @@ class PickOrderServiceTest {
 
     @Test
     void create_unknownProduct_throws() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(1L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(9L)).thenReturn(false);
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pickOrderService.create(orderDto(1L, line(9L, 2))));
+                () -> pickOrderService.create(orderDto(line(9L, 2))));
 
         assertTrue(ex.getMessage().contains("9"));
         verify(pickOrderRepository, never()).save(any());
@@ -138,10 +167,11 @@ class PickOrderServiceTest {
 
     @Test
     void create_deletedUserIsTreatedAsNotFound() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(1L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(1L)).thenReturn(false);
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pickOrderService.create(orderDto(1L, line(1L, 2))));
+                () -> pickOrderService.create(orderDto(line(1L, 2))));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(pickOrderRepository, never()).save(any());
@@ -149,11 +179,12 @@ class PickOrderServiceTest {
 
     @Test
     void create_deletedProductIsTreatedAsNotFound() {
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(1L);
         when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(false);
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pickOrderService.create(orderDto(1L, line(1L, 2))));
+                () -> pickOrderService.create(orderDto(line(1L, 2))));
 
         assertEquals("Producto no encontrado: 1", ex.getMessage());
         verify(pickOrderRepository, never()).save(any());
@@ -162,14 +193,13 @@ class PickOrderServiceTest {
     @Test
     void update_reversesOldLinesAndAppliesNewDeltas() {
         when(pickOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L)));
-        when(userRepository.existsByIdUsuarioAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
 
         List<PickOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
         List<PickOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
         when(pickOrderLineRepository.findByIdOrdenRetiro(10L)).thenReturn(oldLines, newLines);
 
-        PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(1L, line(2L, 4)));
+        PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(line(2L, 4)));
 
         verify(productService).ajustarStock(1L, 3, -3);
         verify(pickOrderLineRepository).deleteAll(oldLines);
@@ -182,7 +212,7 @@ class PickOrderServiceTest {
     void update_notFound_throws() {
         when(pickOrderRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(RuntimeException.class, () -> pickOrderService.update(99L, orderDto(1L, line(1L, 2))));
+        assertThrows(RuntimeException.class, () -> pickOrderService.update(99L, orderDto(line(1L, 2))));
         verify(pickOrderLineRepository, never()).save(any());
     }
 
@@ -191,7 +221,7 @@ class PickOrderServiceTest {
         when(pickOrderRepository.findById(10L)).thenReturn(Optional.of(deletedOrder(10L)));
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> pickOrderService.update(10L, orderDto(1L, line(1L, 2))));
+                () -> pickOrderService.update(10L, orderDto(line(1L, 2))));
 
         assertEquals("Orden de retiro no encontrada", ex.getMessage());
         verify(pickOrderRepository, never()).save(any());

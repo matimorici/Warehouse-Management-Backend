@@ -1,5 +1,6 @@
 package big_three.wms.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -7,11 +8,11 @@ import lombok.Data;
 
 import java.util.List;
 
+// El operario sale de la sesión (CurrentUserProvider), no del body. ignoreUnknown deja que
+// un frontend viejo que todavía manda "idUsuario" siga funcionando: el campo se ignora.
 @Data
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class PickOrderCreateDTO {
-
-    @NotNull(message = "El usuario no puede estar vacío")
-    private Long idUsuario;
 
     @Valid
     @NotNull(message = "La orden debe tener al menos una línea")
