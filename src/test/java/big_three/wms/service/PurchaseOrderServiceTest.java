@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ProductoSinProveedorException;
 import big_three.wms.exception.ConflictException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineCreateDTO;
@@ -99,6 +100,8 @@ class PurchaseOrderServiceTest {
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(1L, 1L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(true);
     }
 
     @Test
@@ -227,6 +230,7 @@ class PurchaseOrderServiceTest {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.PENDIENTE)));
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(true);
 
         List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
         List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
@@ -265,6 +269,21 @@ class PurchaseOrderServiceTest {
 
         assertEquals("Solo se puede editar una orden de compra pendiente", ex.getMessage());
         verify(purchaseOrderRepository, never()).save(any());
+    }
+
+    @Test
+    void create_productNotSoldBySupplier_throwsWithIds() {
+        when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
+        when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(false);
+
+        ProductoSinProveedorException ex = assertThrows(ProductoSinProveedorException.class,
+                () -> purchaseOrderService.create(orderDto(1L, line(2L, 4))));
+
+        assertEquals(2L, ex.getIdProducto());
+        assertEquals(1L, ex.getIdProveedor());
+        verify(purchaseOrderRepository, never()).save(any());
+        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
     }
 
     @Test

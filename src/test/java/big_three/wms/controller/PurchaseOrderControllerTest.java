@@ -1,5 +1,6 @@
 package big_three.wms.controller;
 
+import big_three.wms.exception.ProductoSinProveedorException;
 import big_three.wms.config.SecurityConfig;
 import big_three.wms.dto.PurchaseOrderLineResponseDTO;
 import big_three.wms.dto.PurchaseOrderResponseDTO;
@@ -61,6 +62,20 @@ class PurchaseOrderControllerTest {
                 .andExpect(jsonPath("$.status").value("PENDIENTE"))
                 .andExpect(jsonPath("$.receptionDateTime").value("2026-01-10T09:30:00"))
                 .andExpect(jsonPath("$.lines[0].amount").value(2));
+    }
+
+    @Test
+    void create_productNotSoldBySupplier_returns409WithIdsAndCode() throws Exception {
+        when(purchaseOrderService.create(any())).thenThrow(new ProductoSinProveedorException(1L, 1L));
+
+        mockMvc.perform(post("/api/ordenes-compra")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("PRODUCTO_SIN_PROVEEDOR"))
+                .andExpect(jsonPath("$.idProducto").value(1))
+                .andExpect(jsonPath("$.idProveedor").value(1));
     }
 
     @Test

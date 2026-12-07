@@ -48,6 +48,17 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", "La operación entra en conflicto con datos existentes"));
     }
 
+    // Además del mensaje, manda los ids y un código para que el frontend pueda ofrecer
+    // "Agregar proveedor al producto" (POST /api/productos/{idProducto}/proveedores/{idProveedor}).
+    @ExceptionHandler(ProductoSinProveedorException.class)
+    public ResponseEntity<Map<String, Object>> handleProductoSinProveedor(ProductoSinProveedorException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", e.getMessage(),
+                "codigo", ProductoSinProveedorException.CODIGO,
+                "idProducto", e.getIdProducto(),
+                "idProveedor", e.getIdProveedor()));
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, String>> handleConflict(ConflictException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));

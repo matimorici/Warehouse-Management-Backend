@@ -110,6 +110,9 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `GET` | `/api/productos/{id}/stock` | Consulta el stock |
 | `PUT` | `/api/productos/{id}/stock` | Actualiza el stock |
 | `GET` | `/api/productos/{id}/barcode` | Devuelve el código de barras como PNG |
+| `GET` | `/api/productos/{id}/proveedores` | Proveedores del producto (principal + adicionales) |
+| `POST` | `/api/productos/{id}/proveedores/{idProveedor}` | Agrega un proveedor adicional al producto |
+| `DELETE` | `/api/productos/{id}/proveedores/{idProveedor}` | Quita un proveedor adicional (sin órdenes pendientes) |
 | `POST` | `/api/proveedores` | Crea un proveedor |
 | `GET` | `/api/proveedores[/{id}]` | Lista proveedores activos o busca uno por ID |
 | `PUT` | `/api/proveedores/{id}` | Actualiza un proveedor |
@@ -139,6 +142,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 - `cantidadPendiente` son las unidades pedidas a proveedores que todavía no llegaron: crear una orden de compra la suma, recibirla pasa esas unidades a `cantidadDisponible` y darla de baja estando pendiente la descuenta.
 - Crear o actualizar una orden de retiro resta `cantidadDisponible` (no toca `cantidadPendiente`); al darla de baja se revierte.
 - El operario de una orden de retiro y el usuario de un movimiento físico salen de la sesión, no del body.
+- Una orden de compra solo acepta productos que vende su proveedor (principal o adicional); si no, responde `409` con `codigo: "PRODUCTO_SIN_PROVEEDOR"`, `idProducto` e `idProveedor` para ofrecer asociarlos.
 - Solo las órdenes de compra `PENDIENTE` se pueden editar; al dar de baja una recibida se descuenta lo que había sumado a `cantidadDisponible`.
 - Los `DELETE` de usuarios, productos, proveedores, ubicaciones y órdenes son bajas lógicas.
 - Los errores de validación devuelven `400` con mensajes en español.

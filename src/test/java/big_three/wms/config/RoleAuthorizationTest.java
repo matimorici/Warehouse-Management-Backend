@@ -5,6 +5,7 @@ import big_three.wms.service.LocationService;
 import big_three.wms.service.PhysicalMovementService;
 import big_three.wms.service.PickOrderService;
 import big_three.wms.service.ProductService;
+import big_three.wms.service.ProductoProveedorService;
 import big_three.wms.service.BarcodeService;
 import big_three.wms.service.ProveedorService;
 import big_three.wms.service.PurchaseOrderService;
@@ -42,6 +43,7 @@ class RoleAuthorizationTest {
     @MockitoBean private PhysicalMovementService physicalMovementService;
     @MockitoBean private PickOrderService pickOrderService;
     @MockitoBean private ProductService productService;
+    @MockitoBean private ProductoProveedorService productoProveedorService;
     @MockitoBean private BarcodeService barcodeService;
     @MockitoBean private ProveedorService proveedorService;
     @MockitoBean private PurchaseOrderService purchaseOrderService;
@@ -75,6 +77,10 @@ class RoleAuthorizationTest {
             "GET,/api/movimientos-fisicos,OPERARIO,true",
             "GET,/api/productos,ADMINISTRADOR,true",
             "GET,/api/productos,ANONIMO,false",
+            "GET,/api/productos/1/proveedores,OPERARIO,true",
+            "POST,/api/productos/1/proveedores/2,OPERARIO,true",
+            "DELETE,/api/productos/1/proveedores/2,ADMINISTRADOR,true",
+            "POST,/api/productos/1/proveedores/2,ANONIMO,false",
             "GET,/api/reportes/stock-bajo,ADMINISTRADOR,true",
             "GET,/api/reportes/stock-bajo,OPERARIO,false",
             "GET,/api/reportes/stock-bajo,ANONIMO,false",

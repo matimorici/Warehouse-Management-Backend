@@ -27,4 +27,18 @@ public interface PurchaseOrderLineRepository extends JpaRepository<PurchaseOrder
             """)
     boolean existsProductInActiveOrderWithStatus(@Param("idProducto") Long idProducto,
                                                  @Param("estado") PurchaseOrder.Status estado);
+
+    /** Igual que el anterior, pero solo para órdenes de un proveedor. */
+    @Query("""
+            SELECT COUNT(l) > 0
+            FROM PurchaseOrderLine l, PurchaseOrder o
+            WHERE o.idPurchaseOrder = l.idPurchaseOrder
+              AND l.idProduct = :idProducto
+              AND o.idSupplier = :idProveedor
+              AND o.status = :estado
+              AND o.deletedDateTime IS NULL
+            """)
+    boolean existsProductInActiveOrderOfSupplierWithStatus(@Param("idProducto") Long idProducto,
+                                                           @Param("idProveedor") Long idProveedor,
+                                                           @Param("estado") PurchaseOrder.Status estado);
 }

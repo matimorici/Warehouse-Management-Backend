@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ProductoSinProveedorException;
 import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
@@ -56,6 +57,10 @@ public class PurchaseOrderService {
         for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(line.getIdProduct())) {
                 throw new NotFoundException("Producto no encontrado: " + line.getIdProduct());
+            }
+            // Solo se le compra a un proveedor lo que vende (principal o adicional).
+            if (!productRepository.isSoldBySupplier(line.getIdProduct(), dto.getIdSupplier())) {
+                throw new ProductoSinProveedorException(line.getIdProduct(), dto.getIdSupplier());
             }
         }
 
@@ -126,6 +131,10 @@ public class PurchaseOrderService {
         for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(line.getIdProduct())) {
                 throw new NotFoundException("Producto no encontrado: " + line.getIdProduct());
+            }
+            // Solo se le compra a un proveedor lo que vende (principal o adicional).
+            if (!productRepository.isSoldBySupplier(line.getIdProduct(), dto.getIdSupplier())) {
+                throw new ProductoSinProveedorException(line.getIdProduct(), dto.getIdSupplier());
             }
         }
 
