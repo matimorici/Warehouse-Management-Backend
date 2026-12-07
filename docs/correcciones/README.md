@@ -20,6 +20,8 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 06 | [06-codigos-de-error.md](06-codigos-de-error.md) | "No encontrado" → 404, errores de integridad → 409 sin SQL, 500 logueado y a prueba de mensajes `null`. |
 | 10 | [10-cantidad-pendiente.md](10-cantidad-pendiente.md) | `cantidad_pendiente` pasa a ser lo pedido a proveedores y no recibido. Los retiros solo descuentan disponible; migración V7 recalcula los datos. |
 | 11 | [11-pendiente-no-editable.md](11-pendiente-no-editable.md) | `cantidadPendiente` deja de editarse a mano (alta/edición de producto y ajuste de stock), para que siempre coincida con las órdenes de compra. |
+| 12 | [12-errores-de-negocio.md](12-errores-de-negocio.md) | Stock insuficiente / orden cancelada → 409; el 500 genérico ya no muestra detalles internos. |
+| 13 | [13-proveedores-por-producto.md](13-proveedores-por-producto.md) | Las órdenes de compra solo aceptan productos del proveedor; un producto puede tener proveedores adicionales (V8) y el 409 trae los ids para ofrecer asociarlo. |
 
 ## Rendimiento
 
@@ -28,6 +30,8 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 07 | [07-indices.md](07-indices.md) | Migración V6: índices para los filtros de los reportes y búsquedas por CUIL; se borra un índice duplicado. |
 | 08 | [08-guardado-en-lote.md](08-guardado-en-lote.md) | Las líneas de órdenes se guardan en lote y sin `SELECT` previo. Incluye el arreglo del orden `DELETE`/`INSERT` al editar una orden (probable bug existente). |
 | 09 | [09-config-y-listado-de-productos.md](09-config-y-listado-de-productos.md) | `show-sql` apagado en la config base; el listado de productos trae solo el stock de los activos. |
+| 14 | [14-paginacion-movimientos.md](14-paginacion-movimientos.md) | `GET /api/movimientos-fisicos` paginado (`page`, `size`), más recientes primero. |
+| 15 | [15-cache-de-reportes.md](15-cache-de-reportes.md) | Reportes por período desde vistas materializadas con totales diarios (V9), refresco cada 30 min o a pedido, header `X-Reporte-Datos-Hasta`. |
 
 ## Cambios visibles para el frontend
 
@@ -43,45 +47,29 @@ cambio. Hay un commit por archivo, en el mismo orden.
   ya no la suman y las órdenes de compra sí.
 - `cantidadPendiente` ya no se acepta en `POST/PUT /api/productos` ni en
   `PUT /api/productos/{id}/stock` (se ignora si se manda; ver 11).
+- "Stock insuficiente" y "orden cancelada" responden **409** (antes 500); cualquier 500
+  responde `"Error interno del servidor"` sin detalles.
+- Una orden de compra con un producto que el proveedor no vende responde **409** con
+  `codigo: "PRODUCTO_SIN_PROVEEDOR"`, `idProducto` e `idProveedor`; para resolverlo,
+  `POST /api/productos/{idProducto}/proveedores/{idProveedor}`.
+- `GET /api/movimientos-fisicos` devuelve `{ content, page, size, totalElements, totalPages }`
+  en lugar de un array (**incompatible**).
+- Los reportes por período traen el header `X-Reporte-Datos-Hasta`; nuevo
+  `POST /api/reportes/refrescar` para actualizarlos al momento.
 
-## Pendientes que necesitan una decisión del equipo
+## Decisiones tomadas
 
-Estos puntos salieron de la misma revisión pero **no se implementaron**: cambian el
-modelo o el contrato con el frontend, y conviene acordarlos antes.
+1. **`cantidad_pendiente`** = lo pedido a proveedores y no recibido (10, 11).
+2. **Sobrescritura manual de stock**: se mantiene; los operarios pueden corregir el
+   stock disponible a mano (decisión del equipo).
+3. **Proveedor de los productos en órdenes de compra**: se valida, con proveedores
+   adicionales por producto (13).
+4. **Errores de negocio en 500**: resuelto (12).
+5. **Paginación**: solo movimientos físicos, el único listado que crece sin límite (14).
 
-1. ~~**¿Qué significa `cantidad_pendiente`?**~~ Resuelto en 10: lo pedido a proveedores y no recibido.
-2. **Sobrescritura manual de stock.** `PUT /api/productos/{id}` (si trae cantidades) y
-   `PUT /api/productos/{id}/stock` reemplazan las cantidades por un número fijo, los puede
-   usar cualquier operario y no queda registro. Si el formulario de edición de producto
-   reenvía una cantidad vieja, borra los retiros/recepciones que pasaron en el medio.
-   Propuesta: sacar las cantidades del DTO de edición y dejar un ajuste manual solo para
-   `ADMINISTRADOR`, con motivo, como delta (`+5`/`-3`) y no como valor absoluto.
-3. **Productos de otro proveedor en una orden de compra.** Cada producto tiene un único
-   proveedor, pero una orden de compra acepta productos de cualquiera. ¿Se valida que
-   coincidan?
-4. **Errores de negocio que todavía son 500.** `"Stock disponible insuficiente"`, `"No se
-   puede recibir una orden cancelada"` y similares son errores del cliente. Pasarlos a
-   400/409 (ver 06).
-5. **Paginación** de `GET /api/productos`, `/api/ordenes-retiro`, `/api/ordenes-compra` y
-   `/api/movimientos-fisicos` (esta última solo crece). Cambia el formato de respuesta.
-6. **`usuario.cuil` como `UNIQUE`** en la base, después de verificar que no hay duplicados
-   (ver 07).
+## Pendiente
 
-## Próximo paso: caché de reportes
-
-La idea de guardar resultados de reportes y refrescarlos con un cron sigue en pie y se
-apoya en estos cambios (sobre todo en los índices de 07). El plan propuesto:
-
-- Los reportes de **estado actual** (stock bajo, stock por proveedor, ubicación actual,
-  ocupación) siguen en vivo: son baratos y cachearlos los volvería incorrectos. Un cron
-  puede sumar una **foto diaria de stock** (`stock_diario`) para tener evolución histórica.
-- Los reportes **por período** pasan a leer **vistas materializadas con totales por día**
-  (por producto, por usuario, por proveedor), refrescadas con
-  `REFRESH MATERIALIZED VIEW CONCURRENTLY` desde un `@Scheduled` de Spring. Un rango
-  cualquiera se resuelve sumando días. Guardar sumas y conteos (no promedios) para poder
-  combinarlos.
-- Se eligen vistas materializadas y no tablas propias porque las órdenes viejas pueden
-  darse de baja o editarse: la vista se recalcula entera y no hace falta rastrear qué
-  días cambiaron.
-- Devolver `datosHasta` en la respuesta para que el frontend muestre qué tan frescos son
-  los datos.
+- **`usuario.cuil` como `UNIQUE`** en la base, después de verificar que no hay
+  duplicados (ver 07).
+- Si el backend llega a correr en más de una instancia: ShedLock para el refresco de
+  reportes (ver 15).
