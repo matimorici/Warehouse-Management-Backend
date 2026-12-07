@@ -10,6 +10,7 @@ import big_three.wms.service.BarcodeService;
 import big_three.wms.service.ProveedorService;
 import big_three.wms.service.PurchaseOrderService;
 import big_three.wms.service.ReportService;
+import big_three.wms.service.ReporteRefrescoService;
 import big_three.wms.service.SupplierRatingService;
 import big_three.wms.service.UserService;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,6 +49,7 @@ class RoleAuthorizationTest {
     @MockitoBean private ProveedorService proveedorService;
     @MockitoBean private PurchaseOrderService purchaseOrderService;
     @MockitoBean private ReportService reportService;
+    @MockitoBean private ReporteRefrescoService reporteRefrescoService;
     @MockitoBean private SupplierRatingService supplierRatingService;
     @MockitoBean private UserDetailsService userDetailsService;
 
@@ -114,6 +116,9 @@ class RoleAuthorizationTest {
             "GET,/api/reportes/auditoria/bajas,ADMINISTRADOR,true",
             "GET,/api/reportes/auditoria/bajas,OPERARIO,false",
             "GET,/api/reportes/auditoria/bajas,ANONIMO,false",
+            "POST,/api/reportes/refrescar,ADMINISTRADOR,true",
+            "POST,/api/reportes/refrescar,OPERARIO,false",
+            "POST,/api/reportes/refrescar,ANONIMO,false",
             "GET,/api/ubicaciones,ANONIMO,false",
             "GET,/api/ruta-inexistente,ANONIMO,false",
             "POST,/api/auth/login,ANONIMO,true"

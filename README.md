@@ -137,6 +137,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `POST` | `/api/movimientos-fisicos` | Registra un movimiento físico (append-only) |
 | `GET` | `/api/movimientos-fisicos` | Lista paginada de movimientos, más recientes primero (`?page=0&size=50`, máx. 200); filtros `?idProduct=`, `?idUser=`, `?from=&to=` |
 | `GET` | `/api/reportes/**` | Reportes de solo lectura (detalle en `AGENTS.md`) |
+| `POST` | `/api/reportes/refrescar` | Recalcula ya los reportes por período (se recalculan solos cada 30 min) |
 
 - Si `codigoBarras` se omite o va vacío al crear un producto, se genera automáticamente con formato `INT-XXXXXX`.
 - `cantidadPendiente` son las unidades pedidas a proveedores que todavía no llegaron: crear una orden de compra la suma, recibirla pasa esas unidades a `cantidadDisponible` y darla de baja estando pendiente la descuenta.
