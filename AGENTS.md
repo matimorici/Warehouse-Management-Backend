@@ -162,13 +162,13 @@ CORS is global (see `SecurityConfig`), not per controller. All routes under `/ap
 
 | Method | Path | Auth | Body | Returns |
 |--------|------|------|------|---------|
-| POST | `/api/productos` | No | `ProductCreateDTO`: `nombreProducto`, `descripcionProducto`, `codigoBarras`?, `idProveedor`, `origenCodigoBarras` (`FABRICANTE`/`INTERNO`), `cantidadDisponible`?, `cantidadPendiente`? | 201 `ProductResponseDTO` |
+| POST | `/api/productos` | No | `ProductCreateDTO`: `nombreProducto`, `descripcionProducto`, `codigoBarras`?, `idProveedor`, `origenCodigoBarras` (`FABRICANTE`/`INTERNO`), `cantidadDisponible`? (`cantidadPendiente` is not accepted: it starts at 0 and only purchase orders change it) | 201 `ProductResponseDTO` |
 | GET | `/api/productos` | No | — | `List<ProductResponseDTO>` (with stock; N+1) |
 | GET | `/api/productos/{id}` | No | — | `ProductResponseDTO` |
 | PUT | `/api/productos/{id}` | No | `ProductCreateDTO` | `ProductResponseDTO` |
 | DELETE | `/api/productos/{id}` | No | — | 204 |
 | GET | `/api/productos/{id}/stock` | No | — | `StockResponseDTO` |
-| PUT | `/api/productos/{id}/stock` | No | `StockUpdateDTO`: `cantidadDisponible`?, `cantidadPendiente`? | `StockResponseDTO` |
+| PUT | `/api/productos/{id}/stock` | No | `StockUpdateDTO`: `cantidadDisponible`? (`cantidadPendiente` is not editable) | `StockResponseDTO` |
 | GET | `/api/productos/{id}/barcode` | No | — | `image/png` bytes (ZXing CODE_128 of the product's `codigoBarras`); 404 `{"error"}` if the product is missing |
 
 `ProductResponseDTO`: `idProducto`, `nombreProducto`, `descripcionProducto`, `codigoBarras`, `idProveedor`, `origenCodigoBarras`, `cantidadDisponible`, `cantidadPendiente`, `stockFechaHora`.

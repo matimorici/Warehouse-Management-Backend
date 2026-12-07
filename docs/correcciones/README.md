@@ -19,6 +19,7 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 05 | [05-productos-repetidos-en-ordenes.md](05-productos-repetidos-en-ordenes.md) | Un producto repetido en una orden daba 500 con SQL. Ahora 400 con mensaje claro. |
 | 06 | [06-codigos-de-error.md](06-codigos-de-error.md) | "No encontrado" → 404, errores de integridad → 409 sin SQL, 500 logueado y a prueba de mensajes `null`. |
 | 10 | [10-cantidad-pendiente.md](10-cantidad-pendiente.md) | `cantidad_pendiente` pasa a ser lo pedido a proveedores y no recibido. Los retiros solo descuentan disponible; migración V7 recalcula los datos. |
+| 11 | [11-pendiente-no-editable.md](11-pendiente-no-editable.md) | `cantidadPendiente` deja de editarse a mano (alta/edición de producto y ajuste de stock), para que siempre coincida con las órdenes de compra. |
 
 ## Rendimiento
 
@@ -40,6 +41,8 @@ cambio. Hay un commit por archivo, en el mismo orden.
 - Una orden con un producto repetido responde **400**.
 - `cantidadPendiente` ahora es lo pedido a proveedores y no recibido (ver 10): los retiros
   ya no la suman y las órdenes de compra sí.
+- `cantidadPendiente` ya no se acepta en `POST/PUT /api/productos` ni en
+  `PUT /api/productos/{id}/stock` (se ignora si se manda; ver 11).
 
 ## Pendientes que necesitan una decisión del equipo
 

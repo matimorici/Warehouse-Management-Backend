@@ -75,7 +75,8 @@ public class ProductService {
         stock.setIdProducto(savedProduct.getIdProducto());
         stock.setFechaHora(LocalDateTime.now());
         stock.setCantidadDisponible(dto.getCantidadDisponible() != null ? dto.getCantidadDisponible() : 0);
-        stock.setCantidadPendiente(dto.getCantidadPendiente() != null ? dto.getCantidadPendiente() : 0);
+        // Un producto nuevo no tiene órdenes de compra: no hay nada pendiente de recibir.
+        stock.setCantidadPendiente(0);
         stockRepository.save(stock);
 
         return convertToResponseDTO(savedProduct, stock);
@@ -116,9 +117,6 @@ public class ProductService {
         });
         if (dto.getCantidadDisponible() != null) {
             stock.setCantidadDisponible(dto.getCantidadDisponible());
-        }
-        if (dto.getCantidadPendiente() != null) {
-            stock.setCantidadPendiente(dto.getCantidadPendiente());
         }
         stock.setFechaHora(LocalDateTime.now());
         stockRepository.save(stock);
@@ -249,9 +247,6 @@ public class ProductService {
                 .orElseThrow(() -> new NotFoundException("Stock no encontrado para producto " + idProducto));
         if (dto.getCantidadDisponible() != null) {
             stock.setCantidadDisponible(dto.getCantidadDisponible());
-        }
-        if (dto.getCantidadPendiente() != null) {
-            stock.setCantidadPendiente(dto.getCantidadPendiente());
         }
         stock.setFechaHora(LocalDateTime.now());
         stockRepository.save(stock);

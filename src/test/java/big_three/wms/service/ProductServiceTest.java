@@ -67,7 +67,7 @@ class ProductServiceTest {
         return stock;
     }
 
-    private ProductCreateDTO dto(String codigoBarras, Integer disponible, Integer pendiente) {
+    private ProductCreateDTO dto(String codigoBarras, Integer disponible) {
         ProductCreateDTO dto = new ProductCreateDTO();
         dto.setNombreProducto("Producto Test");
         dto.setDescripcionProducto("Descripcion");
@@ -75,7 +75,6 @@ class ProductServiceTest {
         dto.setIdProveedor(1L);
         dto.setOrigenCodigoBarras("FABRICANTE");
         dto.setCantidadDisponible(disponible);
-        dto.setCantidadPendiente(pendiente);
         return dto;
     }
 
@@ -102,7 +101,7 @@ class ProductServiceTest {
         when(productRepository.existsByCodigoBarras("779123")).thenReturn(false);
         savedProductMock(3L, "779123");
 
-        ProductResponseDTO response = productService.create(dto("779123", null, null));
+        ProductResponseDTO response = productService.create(dto("779123", null));
 
         assertEquals(3L, response.getIdProducto());
         assertEquals("779123", response.getCodigoBarras());
@@ -118,15 +117,16 @@ class ProductServiceTest {
     }
 
     @Test
-    void create_withBarcode_setsProvidedStockQuantities() {
+    void create_withBarcode_setsProvidedDisponibleAndZeroPendiente() {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
         when(productRepository.existsByCodigoBarras("779123")).thenReturn(false);
         savedProductMock(3L, "779123");
 
-        ProductResponseDTO response = productService.create(dto("779123", 10, 4));
+        ProductResponseDTO response = productService.create(dto("779123", 10));
 
         assertEquals(10, response.getCantidadDisponible());
-        assertEquals(4, response.getCantidadPendiente());
+        // Pendiente no se carga a mano: un producto nuevo arranca en 0.
+        assertEquals(0, response.getCantidadPendiente());
     }
 
     @Test
@@ -135,7 +135,7 @@ class ProductServiceTest {
         when(productRepository.obtenerSiguienteSecuencia()).thenReturn(42L);
         savedProductMock(3L, "INT-000042");
 
-        ProductResponseDTO response = productService.create(dto("", null, null));
+        ProductResponseDTO response = productService.create(dto("", null));
 
         assertEquals("INT-000042", response.getCodigoBarras());
         assertEquals(OrigenCodigoBarras.INTERNO.name(), response.getOrigenCodigoBarras());
@@ -147,7 +147,7 @@ class ProductServiceTest {
         when(productRepository.obtenerSiguienteSecuencia()).thenReturn(7L);
         savedProductMock(3L, "INT-000007");
 
-        ProductResponseDTO response = productService.create(dto(null, null, null));
+        ProductResponseDTO response = productService.create(dto(null, null));
 
         assertEquals("INT-000007", response.getCodigoBarras());
         assertEquals(OrigenCodigoBarras.INTERNO.name(), response.getOrigenCodigoBarras());
@@ -159,7 +159,7 @@ class ProductServiceTest {
         when(productRepository.existsByCodigoBarras("779123")).thenReturn(true);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> productService.create(dto("779123", null, null)));
+                () -> productService.create(dto("779123", null)));
 
         assertTrue(ex.getMessage().contains("779123"));
         verify(productRepository, never()).save(any());
@@ -170,7 +170,7 @@ class ProductServiceTest {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> productService.create(dto("779123", null, null)));
+                () -> productService.create(dto("779123", null)));
 
         assertEquals("Proveedor no encontrado", ex.getMessage());
     }
@@ -189,12 +189,13 @@ class ProductServiceTest {
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
         when(stockRepository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductResponseDTO response = productService.update(1L, dto("new", 9, 1));
+        ProductResponseDTO response = productService.update(1L, dto("new", 9));
 
         assertEquals("new", response.getCodigoBarras());
         assertEquals(OrigenCodigoBarras.FABRICANTE.name(), response.getOrigenCodigoBarras());
         assertEquals(9, response.getCantidadDisponible());
-        assertEquals(1, response.getCantidadPendiente());
+        // La edición del producto no toca la cantidad pendiente.
+        assertEquals(3, response.getCantidadPendiente());
     }
 
     @Test
@@ -210,7 +211,7 @@ class ProductServiceTest {
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
         when(stockRepository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductResponseDTO response = productService.update(1L, dto(null, null, null));
+        ProductResponseDTO response = productService.update(1L, dto(null, null));
 
         assertEquals("old", response.getCodigoBarras());
         assertEquals(OrigenCodigoBarras.FABRICANTE.name(), response.getOrigenCodigoBarras());
@@ -227,7 +228,7 @@ class ProductServiceTest {
         when(proveedorRepository.findByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(Optional.of(proveedor(1L)));
         when(productRepository.existsByCodigoBarras("taken")).thenReturn(true);
 
-        assertThrows(IllegalArgumentException.class, () -> productService.update(1L, dto("taken", null, null)));
+        assertThrows(IllegalArgumentException.class, () -> productService.update(1L, dto("taken", null)));
         verify(productRepository, never()).save(any());
     }
 
@@ -242,13 +243,13 @@ class ProductServiceTest {
         when(stockRepository.findById(1L)).thenReturn(Optional.empty());
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductResponseDTO response = productService.update(1L, dto(null, 6, 2));
+        ProductResponseDTO response = productService.update(1L, dto(null, 6));
 
         ArgumentCaptor<Stock> captor = ArgumentCaptor.forClass(Stock.class);
         verify(stockRepository).save(captor.capture());
         assertEquals(1L, captor.getValue().getIdProducto());
         assertEquals(6, captor.getValue().getCantidadDisponible());
-        assertEquals(2, captor.getValue().getCantidadPendiente());
+        assertEquals(0, captor.getValue().getCantidadPendiente());
         assertEquals(6, response.getCantidadDisponible());
     }
 
@@ -494,7 +495,7 @@ class ProductServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
         RuntimeException ex = assertThrows(RuntimeException.class,
-                () -> productService.update(1L, dto(null, null, null)));
+                () -> productService.update(1L, dto(null, null)));
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(productRepository, never()).save(any());
