@@ -177,15 +177,25 @@ public class ProductService {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
             throw new RuntimeException("Producto no encontrado");
         }
-        Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
-        if (stock.getCantidadDisponible() + deltaDisponible < 0) {
-            throw new RuntimeException("Stock disponible insuficiente para producto " + idProducto);
+        // Un único UPDATE atómico en lugar de leer, modificar en Java y guardar: así dos
+        // operaciones concurrentes sobre el mismo producto no se pisan.
+        int filas = stockRepository.ajustarCantidades(
+                idProducto, deltaDisponible, deltaPendiente, LocalDateTime.now());
+        if (filas == 0) {
+            throw motivoAjusteRechazado(idProducto, deltaDisponible);
         }
-        stock.setCantidadDisponible(stock.getCantidadDisponible() + deltaDisponible);
-        stock.setCantidadPendiente(stock.getCantidadPendiente() + deltaPendiente);
-        stock.setFechaHora(LocalDateTime.now());
-        stockRepository.save(stock);
+    }
+
+    // Solo se ejecuta cuando el UPDATE no aplicó: lee la fila para explicar por qué.
+    private RuntimeException motivoAjusteRechazado(Long idProducto, int deltaDisponible) {
+        Stock stock = stockRepository.findById(idProducto).orElse(null);
+        if (stock == null) {
+            return new RuntimeException("Stock no encontrado para producto " + idProducto);
+        }
+        if (stock.getCantidadDisponible() + deltaDisponible < 0) {
+            return new RuntimeException("Stock disponible insuficiente para producto " + idProducto);
+        }
+        return new RuntimeException("Stock pendiente insuficiente para producto " + idProducto);
     }
 
     public StockResponseDTO findStockByIdProducto(Long idProducto) {

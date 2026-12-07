@@ -15,7 +15,9 @@ import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -91,7 +93,7 @@ public class PurchaseOrderService {
             throw new RuntimeException("No se puede recibir una orden cancelada");
         }
 
-        for (PurchaseOrderLine orderLine : purchaseOrderLineRepository.findByIdPurchaseOrder(id)) {
+        for (PurchaseOrderLine orderLine : porProducto(purchaseOrderLineRepository.findByIdPurchaseOrder(id), PurchaseOrderLine::getIdProduct)) {
             productService.ajustarStock(orderLine.getIdProduct(), orderLine.getAmount(), 0);
         }
 
@@ -121,7 +123,7 @@ public class PurchaseOrderService {
         List<PurchaseOrderLine> oldLines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
         boolean wasReceived = purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA;
         if (wasReceived) {
-            for (PurchaseOrderLine oldLine : oldLines) {
+            for (PurchaseOrderLine oldLine : porProducto(oldLines, PurchaseOrderLine::getIdProduct)) {
                 productService.ajustarStock(oldLine.getIdProduct(), -oldLine.getAmount(), 0);
             }
         }
@@ -137,7 +139,7 @@ public class PurchaseOrderService {
         }
 
         if (wasReceived) {
-            for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
+            for (PurchaseOrderLineCreateDTO line : porProducto(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct)) {
                 productService.ajustarStock(line.getIdProduct(), line.getAmount(), 0);
             }
         }
@@ -151,7 +153,7 @@ public class PurchaseOrderService {
 
         List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
         if (purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA) {
-            for (PurchaseOrderLine line : lines) {
+            for (PurchaseOrderLine line : porProducto(lines, PurchaseOrderLine::getIdProduct)) {
                 productService.ajustarStock(line.getIdProduct(), -line.getAmount(), 0);
             }
         }
@@ -159,6 +161,12 @@ public class PurchaseOrderService {
         purchaseOrder.setDeletedDateTime(LocalDateTime.now());
         purchaseOrder.setIdDeletedByUser(currentUserProvider.requireCurrentUserId());
         purchaseOrderRepository.save(purchaseOrder);
+    }
+
+    // Los ajustes de stock se aplican siempre en orden de idProducto: si dos órdenes tocan los
+    // mismos productos, bloquean las filas en el mismo orden y no se produce un deadlock.
+    private static <T> List<T> porProducto(List<T> lineas, Function<T, Long> idProducto) {
+        return lineas.stream().sorted(Comparator.comparing(idProducto)).toList();
     }
 
     private PurchaseOrder findActiveOrThrow(Long id) {

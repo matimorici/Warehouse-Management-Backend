@@ -15,7 +15,9 @@ import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -66,7 +68,7 @@ public class PickOrderService {
             pickOrderLineRepository.save(line);
         }
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
+        for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
             productService.ajustarStock(lineaRetiro.getIdProducto(),
                     -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
         }
@@ -102,7 +104,7 @@ public class PickOrderService {
         pickOrderRepository.save(order);
 
         List<PickOrderLine> oldLines = pickOrderLineRepository.findByIdOrdenRetiro(id);
-        for (PickOrderLine oldLine : oldLines) {
+        for (PickOrderLine oldLine : porProducto(oldLines, PickOrderLine::getIdProducto)) {
             productService.ajustarStock(oldLine.getIdProducto(),
                     oldLine.getCantidad(), -oldLine.getCantidad());
         }
@@ -117,7 +119,7 @@ public class PickOrderService {
             pickOrderLineRepository.save(line);
         }
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
+        for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
             productService.ajustarStock(lineaRetiro.getIdProducto(),
                     -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
         }
@@ -129,13 +131,19 @@ public class PickOrderService {
     public void deleteById(Long id) {
         PickOrder order = findActiveOrThrow(id);
         List<PickOrderLine> lines = pickOrderLineRepository.findByIdOrdenRetiro(id);
-        for (PickOrderLine line : lines) {
+        for (PickOrderLine line : porProducto(lines, PickOrderLine::getIdProducto)) {
             productService.ajustarStock(line.getIdProducto(),
                     line.getCantidad(), -line.getCantidad());
         }
         order.setFechaBaja(LocalDateTime.now());
         order.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         pickOrderRepository.save(order);
+    }
+
+    // Los ajustes de stock se aplican siempre en orden de idProducto: si dos órdenes tocan los
+    // mismos productos, bloquean las filas en el mismo orden y no se produce un deadlock.
+    private static <T> List<T> porProducto(List<T> lineas, Function<T, Long> idProducto) {
+        return lineas.stream().sorted(Comparator.comparing(idProducto)).toList();
     }
 
     private PickOrder findActiveOrThrow(Long id) {

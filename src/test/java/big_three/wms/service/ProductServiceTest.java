@@ -25,6 +25,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -322,22 +324,22 @@ class ProductServiceTest {
     }
 
     @Test
-    void ajustarStock_appliesDeltas() {
+    void ajustarStock_appliesDeltasWithSingleAtomicUpdate() {
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
-        when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 5, 3)));
-        when(stockRepository.save(any(Stock.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(stockRepository.ajustarCantidades(eq(1L), eq(-2), eq(2), any(LocalDateTime.class))).thenReturn(1);
 
         productService.ajustarStock(1L, -2, 2);
 
-        ArgumentCaptor<Stock> captor = ArgumentCaptor.forClass(Stock.class);
-        verify(stockRepository).save(captor.capture());
-        assertEquals(3, captor.getValue().getCantidadDisponible());
-        assertEquals(5, captor.getValue().getCantidadPendiente());
+        verify(stockRepository).ajustarCantidades(eq(1L), eq(-2), eq(2), any(LocalDateTime.class));
+        // Sin lectura previa ni save: el cálculo lo hace la base en el UPDATE.
+        verify(stockRepository, never()).findById(any());
+        verify(stockRepository, never()).save(any());
     }
 
     @Test
     void ajustarStock_negativeDisponible_throws() {
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
+        when(stockRepository.ajustarCantidades(eq(1L), eq(-2), eq(2), any(LocalDateTime.class))).thenReturn(0);
         when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 1, 0)));
 
         RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, -2, 2));
@@ -347,11 +349,25 @@ class ProductServiceTest {
     }
 
     @Test
+    void ajustarStock_negativePendiente_throws() {
+        when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
+        when(stockRepository.ajustarCantidades(eq(1L), eq(3), eq(-3), any(LocalDateTime.class))).thenReturn(0);
+        when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 0, 1)));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, 3, -3));
+
+        assertTrue(ex.getMessage().contains("Stock pendiente insuficiente"));
+    }
+
+    @Test
     void ajustarStock_missingStock_throws() {
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
+        when(stockRepository.ajustarCantidades(eq(1L), eq(-1), eq(1), any(LocalDateTime.class))).thenReturn(0);
         when(stockRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, -1, 1));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, -1, 1));
+
+        assertTrue(ex.getMessage().contains("Stock no encontrado"));
     }
 
     @Test
@@ -362,8 +378,7 @@ class ProductServiceTest {
                 () -> productService.ajustarStock(1L, -1, 1));
 
         assertEquals("Producto no encontrado", ex.getMessage());
-        verify(stockRepository, never()).findById(any());
-        verify(stockRepository, never()).save(any());
+        verify(stockRepository, never()).ajustarCantidades(any(), anyInt(), anyInt(), any());
     }
 
     @Test
