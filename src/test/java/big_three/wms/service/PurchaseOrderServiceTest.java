@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ConflictException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineCreateDTO;
 import big_three.wms.dto.PurchaseOrderResponseDTO;
@@ -330,7 +331,7 @@ class PurchaseOrderServiceTest {
     void receive_cancelled_throws() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.CANCELADA)));
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> purchaseOrderService.receive(10L));
+        ConflictException ex = assertThrows(ConflictException.class, () -> purchaseOrderService.receive(10L));
 
         assertEquals("No se puede recibir una orden cancelada", ex.getMessage());
         verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());

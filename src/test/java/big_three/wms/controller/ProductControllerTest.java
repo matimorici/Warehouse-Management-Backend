@@ -1,5 +1,6 @@
 package big_three.wms.controller;
 
+import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
 import big_three.wms.config.SecurityConfig;
@@ -131,6 +132,31 @@ class ProductControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("La operación entra en conflicto con datos existentes"));
+    }
+
+    @Test
+    void create_stockConflict_returns409WithMessage() throws Exception {
+        when(productService.create(any()))
+                .thenThrow(new ConflictException("Stock disponible insuficiente para producto 1"));
+
+        mockMvc.perform(post("/api/productos")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Stock disponible insuficiente para producto 1"));
+    }
+
+    @Test
+    void create_unexpectedRuntime_returns500WithoutInternalDetail() throws Exception {
+        when(productService.create(any())).thenThrow(new RuntimeException("NullPointer en ProductService linea 42"));
+
+        mockMvc.perform(post("/api/productos")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("Error interno del servidor"));
     }
 
     @Test

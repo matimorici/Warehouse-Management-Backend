@@ -44,12 +44,7 @@ distinto 404 y 500, revisarlo.
 
 ## Pendiente (no se tocó)
 
-Varios errores de negocio siguen siendo `RuntimeException` → 500, por ejemplo
-`"Stock disponible insuficiente"` o `"No se puede recibir una orden cancelada"`. Son
-errores del cliente (400 o 409), no del servidor. Convertirlos uno por uno a
-`IllegalArgumentException` (o a una `BusinessException` → 409) es el siguiente paso
-natural; no se hizo acá para mantener el commit chico y no cambiar demasiados tests de
-una vez.
+Resuelto en [12-errores-de-negocio.md](12-errores-de-negocio.md).
 
 ## Archivos
 

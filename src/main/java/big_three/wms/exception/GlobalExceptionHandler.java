@@ -48,14 +48,18 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", "La operación entra en conflicto con datos existentes"));
     }
 
-    // Último recurso. Los services usan RuntimeException con mensajes de negocio pensados
-    // para el usuario, por eso se sigue devolviendo el mensaje; pero ahora se loguea con el
-    // stack trace y no explota si el mensaje es null (Map.of no acepta valores null).
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<Map<String, String>> handleConflict(ConflictException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+    }
+
+    // Último recurso: algo que no es un error de negocio (los de negocio usan
+    // IllegalArgumentException, NotFoundException o ConflictException). El detalle puede
+    // traer información interna, así que va al log y el cliente recibe un mensaje genérico.
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, String>> handleRuntime(RuntimeException e) {
         log.error("Error no controlado", e);
-        String mensaje = e.getMessage() != null ? e.getMessage() : ERROR_INTERNO;
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", mensaje));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", ERROR_INTERNO));
     }
 
     @ExceptionHandler(TooManyAttemptsException.class)

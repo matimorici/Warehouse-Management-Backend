@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Product;
 import big_three.wms.model.PurchaseOrder;
@@ -223,9 +224,9 @@ public class ProductService {
             return new NotFoundException("Stock no encontrado para producto " + idProducto);
         }
         if (stock.getCantidadDisponible() + deltaDisponible < 0) {
-            return new RuntimeException("Stock disponible insuficiente para producto " + idProducto);
+            return new ConflictException("Stock disponible insuficiente para producto " + idProducto);
         }
-        return new RuntimeException("Stock pendiente insuficiente para producto " + idProducto);
+        return new ConflictException("Stock pendiente insuficiente para producto " + idProducto);
     }
 
     public StockResponseDTO findStockByIdProducto(Long idProducto) {

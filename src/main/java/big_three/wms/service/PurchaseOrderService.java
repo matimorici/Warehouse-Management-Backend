@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineCreateDTO;
@@ -93,7 +94,7 @@ public class PurchaseOrderService {
             throw new IllegalArgumentException("La orden ya fue recibida");
         }
         if (purchaseOrder.getStatus() == PurchaseOrder.Status.CANCELADA) {
-            throw new RuntimeException("No se puede recibir una orden cancelada");
+            throw new ConflictException("No se puede recibir una orden cancelada");
         }
 
         for (PurchaseOrderLine orderLine : porProducto(purchaseOrderLineRepository.findByIdPurchaseOrder(id), PurchaseOrderLine::getIdProduct)) {

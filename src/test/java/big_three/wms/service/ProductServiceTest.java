@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ConflictException;
 import big_three.wms.dto.ProductCreateDTO;
 import big_three.wms.dto.ProductResponseDTO;
 import big_three.wms.dto.StockResponseDTO;
@@ -364,7 +365,7 @@ class ProductServiceTest {
         when(stockRepository.ajustarCantidades(eq(1L), eq(-2), eq(2), any(LocalDateTime.class))).thenReturn(0);
         when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 1, 0)));
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, -2, 2));
+        ConflictException ex = assertThrows(ConflictException.class, () -> productService.ajustarStock(1L, -2, 2));
 
         assertTrue(ex.getMessage().contains("Stock disponible insuficiente"));
         verify(stockRepository, never()).save(any());
@@ -376,7 +377,7 @@ class ProductServiceTest {
         when(stockRepository.ajustarCantidades(eq(1L), eq(3), eq(-3), any(LocalDateTime.class))).thenReturn(0);
         when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 0, 1)));
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, 3, -3));
+        ConflictException ex = assertThrows(ConflictException.class, () -> productService.ajustarStock(1L, 3, -3));
 
         assertTrue(ex.getMessage().contains("Stock pendiente insuficiente"));
     }
