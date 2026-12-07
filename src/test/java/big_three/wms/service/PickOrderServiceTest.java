@@ -201,7 +201,7 @@ class PickOrderServiceTest {
 
         PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(line(2L, 4)));
 
-        verify(productService).ajustarStock(1L, 3, -3);
+        verify(productService).revertirStock(1L, 3, -3);
         verify(pickOrderLineRepository).deleteAll(oldLines);
         verify(productService).ajustarStock(2L, -4, 4);
         assertEquals(1, response.getLineasRetiro().size());
@@ -238,8 +238,8 @@ class PickOrderServiceTest {
 
         pickOrderService.deleteById(10L);
 
-        verify(productService).ajustarStock(1L, 3, -3);
-        verify(productService).ajustarStock(2L, 5, -5);
+        verify(productService).revertirStock(1L, 3, -3);
+        verify(productService).revertirStock(2L, 5, -5);
         assertNotNull(order.getFechaBaja());
         assertEquals(7L, order.getIdUsuarioBaja());
         verify(pickOrderRepository).save(order);

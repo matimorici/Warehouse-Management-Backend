@@ -241,7 +241,7 @@ class PurchaseOrderServiceTest {
 
         PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
 
-        verify(productService).ajustarStock(1L, -3, 0);
+        verify(productService).revertirStock(1L, -3, 0);
         verify(purchaseOrderLineRepository).deleteAll(oldLines);
         verify(productService).ajustarStock(2L, 4, 0);
         assertEquals(1, response.getLines().size());
@@ -358,8 +358,8 @@ class PurchaseOrderServiceTest {
 
         purchaseOrderService.deleteById(10L);
 
-        verify(productService).ajustarStock(1L, -3, 0);
-        verify(productService).ajustarStock(2L, -5, 0);
+        verify(productService).revertirStock(1L, -3, 0);
+        verify(productService).revertirStock(2L, -5, 0);
         assertNotNull(order.getDeletedDateTime());
         assertEquals(7L, order.getIdDeletedByUser());
         verify(purchaseOrderRepository).save(order);

@@ -124,7 +124,7 @@ public class PurchaseOrderService {
         boolean wasReceived = purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA;
         if (wasReceived) {
             for (PurchaseOrderLine oldLine : porProducto(oldLines, PurchaseOrderLine::getIdProduct)) {
-                productService.ajustarStock(oldLine.getIdProduct(), -oldLine.getAmount(), 0);
+                productService.revertirStock(oldLine.getIdProduct(), -oldLine.getAmount(), 0);
             }
         }
 
@@ -154,7 +154,7 @@ public class PurchaseOrderService {
         List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
         if (purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA) {
             for (PurchaseOrderLine line : porProducto(lines, PurchaseOrderLine::getIdProduct)) {
-                productService.ajustarStock(line.getIdProduct(), -line.getAmount(), 0);
+                productService.revertirStock(line.getIdProduct(), -line.getAmount(), 0);
             }
         }
 

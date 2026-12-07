@@ -102,7 +102,7 @@ public class PickOrderService {
 
         List<PickOrderLine> oldLines = pickOrderLineRepository.findByIdOrdenRetiro(id);
         for (PickOrderLine oldLine : porProducto(oldLines, PickOrderLine::getIdProducto)) {
-            productService.ajustarStock(oldLine.getIdProducto(),
+            productService.revertirStock(oldLine.getIdProducto(),
                     oldLine.getCantidad(), -oldLine.getCantidad());
         }
 
@@ -129,7 +129,7 @@ public class PickOrderService {
         PickOrder order = findActiveOrThrow(id);
         List<PickOrderLine> lines = pickOrderLineRepository.findByIdOrdenRetiro(id);
         for (PickOrderLine line : porProducto(lines, PickOrderLine::getIdProducto)) {
-            productService.ajustarStock(line.getIdProducto(),
+            productService.revertirStock(line.getIdProducto(),
                     line.getCantidad(), -line.getCantidad());
         }
         order.setFechaBaja(LocalDateTime.now());

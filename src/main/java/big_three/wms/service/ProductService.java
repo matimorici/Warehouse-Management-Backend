@@ -1,6 +1,7 @@
 package big_three.wms.service;
 
 import big_three.wms.model.Product;
+import big_three.wms.model.PurchaseOrder;
 import big_three.wms.model.Product.OrigenCodigoBarras;
 import big_three.wms.model.Proveedor;
 import big_three.wms.model.Stock;
@@ -10,6 +11,7 @@ import big_three.wms.dto.StockResponseDTO;
 import big_three.wms.dto.StockUpdateDTO;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.ProveedorRepository;
+import big_three.wms.repository.PurchaseOrderLineRepository;
 import big_three.wms.repository.StockRepository;
 import big_three.wms.security.CurrentUserProvider;
 import jakarta.transaction.Transactional;
@@ -25,15 +27,18 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProveedorRepository proveedorRepository;
     private final StockRepository stockRepository;
+    private final PurchaseOrderLineRepository purchaseOrderLineRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ProductService(ProductRepository productRepository,
                           ProveedorRepository proveedorRepository,
                           StockRepository stockRepository,
+                          PurchaseOrderLineRepository purchaseOrderLineRepository,
                           CurrentUserProvider currentUserProvider) {
         this.productRepository = productRepository;
         this.proveedorRepository = proveedorRepository;
         this.stockRepository = stockRepository;
+        this.purchaseOrderLineRepository = purchaseOrderLineRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -166,17 +171,40 @@ public class ProductService {
         if (stock != null && stock.getCantidadDisponible() > 0) {
             throw new IllegalArgumentException("No se puede dar de baja un producto con stock disponible");
         }
+        // Si se espera recibirlo, la orden quedaría trabada: receive() exige producto activo.
+        if (purchaseOrderLineRepository.existsProductInActiveOrderWithStatus(id, PurchaseOrder.Status.PENDIENTE)) {
+            throw new IllegalArgumentException(
+                    "No se puede dar de baja un producto incluido en órdenes de compra pendientes");
+        }
 
         p.setFechaBaja(LocalDateTime.now());
         p.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         productRepository.save(p);
     }
 
+    /**
+     * Aplica un movimiento nuevo de stock (crear/editar un retiro, recibir una compra).
+     * Exige que el producto esté activo: no se opera sobre productos dados de baja.
+     */
     @Transactional
     public void ajustarStock(Long idProducto, int deltaDisponible, int deltaPendiente) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
             throw new RuntimeException("Producto no encontrado");
         }
+        aplicarAjuste(idProducto, deltaDisponible, deltaPendiente);
+    }
+
+    /**
+     * Deshace un movimiento que ya se había aplicado (editar o dar de baja una orden).
+     * No exige que el producto siga activo: si se dio de baja después, la orden igual tiene
+     * que poder revertirse, si no queda trabada para siempre.
+     */
+    @Transactional
+    public void revertirStock(Long idProducto, int deltaDisponible, int deltaPendiente) {
+        aplicarAjuste(idProducto, deltaDisponible, deltaPendiente);
+    }
+
+    private void aplicarAjuste(Long idProducto, int deltaDisponible, int deltaPendiente) {
         // Un único UPDATE atómico en lugar de leer, modificar en Java y guardar: así dos
         // operaciones concurrentes sobre el mismo producto no se pisan.
         int filas = stockRepository.ajustarCantidades(

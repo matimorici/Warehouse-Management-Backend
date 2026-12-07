@@ -7,9 +7,11 @@ import big_three.wms.dto.StockUpdateDTO;
 import big_three.wms.model.Product;
 import big_three.wms.model.Product.OrigenCodigoBarras;
 import big_three.wms.model.Proveedor;
+import big_three.wms.model.PurchaseOrder;
 import big_three.wms.model.Stock;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.ProveedorRepository;
+import big_three.wms.repository.PurchaseOrderLineRepository;
 import big_three.wms.repository.StockRepository;
 import big_three.wms.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,9 @@ class ProductServiceTest {
 
     @Mock
     private StockRepository stockRepository;
+
+    @Mock
+    private PurchaseOrderLineRepository purchaseOrderLineRepository;
 
     @Mock
     private CurrentUserProvider currentUserProvider;
@@ -308,6 +313,22 @@ class ProductServiceTest {
     }
 
     @Test
+    void deleteById_inPendingPurchaseOrder_throws() {
+        Product product = activeProduct(1L);
+        when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(product));
+        when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 0, 0)));
+        when(purchaseOrderLineRepository.existsProductInActiveOrderWithStatus(1L, PurchaseOrder.Status.PENDIENTE))
+                .thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> productService.deleteById(1L));
+
+        assertTrue(ex.getMessage().contains("órdenes de compra pendientes"));
+        assertNull(product.getFechaBaja());
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
     void deleteById_noStockRow_treatsStockAsZeroAndAllowsDelete() {
         Product product = activeProduct(1L);
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(product));
@@ -368,6 +389,17 @@ class ProductServiceTest {
         RuntimeException ex = assertThrows(RuntimeException.class, () -> productService.ajustarStock(1L, -1, 1));
 
         assertTrue(ex.getMessage().contains("Stock no encontrado"));
+    }
+
+    @Test
+    void revertirStock_deletedProduct_stillAppliesUpdate() {
+        when(stockRepository.ajustarCantidades(eq(1L), eq(3), eq(-3), any(LocalDateTime.class))).thenReturn(1);
+
+        productService.revertirStock(1L, 3, -3);
+
+        // No consulta si el producto está activo: una orden vieja tiene que poder revertirse.
+        verify(productRepository, never()).existsByIdProductoAndFechaBajaIsNull(any());
+        verify(stockRepository).ajustarCantidades(eq(1L), eq(3), eq(-3), any(LocalDateTime.class));
     }
 
     @Test
