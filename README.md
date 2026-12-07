@@ -128,7 +128,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `DELETE` | `/api/ordenes-retiro/{id}` | Baja lógica y revierte stock |
 | `POST` | `/api/ordenes-compra` | Crea una orden de compra |
 | `GET` | `/api/ordenes-compra[/{id}]` | Lista órdenes (resumen) o busca una con líneas |
-| `PUT` | `/api/ordenes-compra/{id}` | Actualiza una orden de compra |
+| `PUT` | `/api/ordenes-compra/{id}` | Actualiza una orden de compra (solo si está `PENDIENTE`) |
 | `PUT` | `/api/ordenes-compra/{id}/recibir` | Marca la orden como recibida y suma stock |
 | `DELETE` | `/api/ordenes-compra/{id}` | Baja lógica y revierte stock si fue recibida |
 | `POST` | `/api/movimientos-fisicos` | Registra un movimiento físico (append-only) |
@@ -137,7 +137,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 
 - Si `codigoBarras` se omite o va vacío al crear un producto, se genera automáticamente con formato `INT-XXXXXX`.
 - Crear o actualizar una orden de retiro resta `cantidadDisponible` y suma `cantidadPendiente`; al darla de baja se revierte.
-- Recibir una orden de compra suma `cantidadDisponible`; si ya fue recibida, actualizarla revierte y reaplica el stock, y al darla de baja se revierte.
+- Recibir una orden de compra suma `cantidadDisponible`; solo las órdenes `PENDIENTE` se pueden editar, y al dar de baja una recibida se revierte el stock.
 - Los `DELETE` de usuarios, productos, proveedores, ubicaciones y órdenes son bajas lógicas.
 - Los errores de validación devuelven `400` con mensajes en español.
 

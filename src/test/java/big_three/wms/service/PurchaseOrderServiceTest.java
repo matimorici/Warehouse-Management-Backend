@@ -230,41 +230,27 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    void update_recibida_reversesOldLinesAndAppliesNewDeltas() {
+    void update_recibida_throwsAndDoesNotTouchStock() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.RECIBIDA)));
-        when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
-        when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
 
-        List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
-        List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
-        when(purchaseOrderLineRepository.findByIdPurchaseOrder(10L)).thenReturn(oldLines, newLines);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.update(10L, orderDto(1L, line(2L, 4))));
 
-        PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
-
-        verify(productService).revertirStock(1L, -3, 0);
-        verify(purchaseOrderLineRepository).deleteAll(oldLines);
-        verify(productService).ajustarStock(2L, 4, 0);
-        assertEquals(1, response.getLines().size());
-        assertEquals(2L, response.getLines().get(0).getIdProduct());
+        assertEquals("Solo se puede editar una orden de compra pendiente", ex.getMessage());
+        verify(purchaseOrderLineRepository, never()).deleteAll(any());
+        verify(productService, never()).revertirStock(anyLong(), anyInt(), anyInt());
+        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
     }
 
     @Test
-    void update_recibida_keepsReceivedDateTime() {
-        PurchaseOrder received = order(10L, PurchaseOrder.Status.RECIBIDA);
-        LocalDateTime reception = LocalDateTime.of(2026, 1, 10, 9, 30);
-        received.setReceivedDateTime(reception);
-        when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(received));
-        when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
-        when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+    void update_cancelada_throws() {
+        when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.CANCELADA)));
 
-        List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
-        List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
-        when(purchaseOrderLineRepository.findByIdPurchaseOrder(10L)).thenReturn(oldLines, newLines);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.update(10L, orderDto(1L, line(2L, 4))));
 
-        PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
-
-        assertEquals(reception, received.getReceivedDateTime());
-        assertEquals(reception, response.getReceptionDateTime());
+        assertEquals("Solo se puede editar una orden de compra pendiente", ex.getMessage());
+        verify(purchaseOrderRepository, never()).save(any());
     }
 
     @Test

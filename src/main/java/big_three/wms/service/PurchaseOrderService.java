@@ -108,6 +108,12 @@ public class PurchaseOrderService {
     public PurchaseOrderResponseDTO update(Long id, PurchaseOrderCreateDTO dto) {
         PurchaseOrder purchaseOrder = findActiveOrThrow(id);
 
+        // Una orden recibida ya movió stock y es historia; una cancelada está cerrada.
+        // Solo se edita lo que todavía se está esperando.
+        if (purchaseOrder.getStatus() != PurchaseOrder.Status.PENDIENTE) {
+            throw new IllegalArgumentException("Solo se puede editar una orden de compra pendiente");
+        }
+
         if (!proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(dto.getIdSupplier())) {
             throw new RuntimeException("Proveedor no encontrado");
         }
@@ -120,14 +126,8 @@ public class PurchaseOrderService {
         purchaseOrder.setIdSupplier(dto.getIdSupplier());
         purchaseOrderRepository.save(purchaseOrder);
 
+        // PENDIENTE no movió stock: alcanza con reemplazar las líneas.
         List<PurchaseOrderLine> oldLines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
-        boolean wasReceived = purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA;
-        if (wasReceived) {
-            for (PurchaseOrderLine oldLine : porProducto(oldLines, PurchaseOrderLine::getIdProduct)) {
-                productService.revertirStock(oldLine.getIdProduct(), -oldLine.getAmount(), 0);
-            }
-        }
-
         purchaseOrderLineRepository.deleteAll(oldLines);
 
         for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
@@ -136,12 +136,6 @@ public class PurchaseOrderService {
             orderLine.setIdProduct(line.getIdProduct());
             orderLine.setAmount(line.getAmount());
             purchaseOrderLineRepository.save(orderLine);
-        }
-
-        if (wasReceived) {
-            for (PurchaseOrderLineCreateDTO line : porProducto(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct)) {
-                productService.ajustarStock(line.getIdProduct(), line.getAmount(), 0);
-            }
         }
 
         return buildResponse(purchaseOrder);
