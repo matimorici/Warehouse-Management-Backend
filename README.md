@@ -135,7 +135,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `PUT` | `/api/ordenes-compra/{id}/recibir` | Marca la orden como recibida y suma stock |
 | `DELETE` | `/api/ordenes-compra/{id}` | Baja lógica y revierte stock si fue recibida |
 | `POST` | `/api/movimientos-fisicos` | Registra un movimiento físico (append-only) |
-| `GET` | `/api/movimientos-fisicos` | Lista movimientos (append-only); filtros `?idProduct=`, `?idUser=`, `?from=&to=` |
+| `GET` | `/api/movimientos-fisicos` | Lista paginada de movimientos, más recientes primero (`?page=0&size=50`, máx. 200); filtros `?idProduct=`, `?idUser=`, `?from=&to=` |
 | `GET` | `/api/reportes/**` | Reportes de solo lectura (detalle en `AGENTS.md`) |
 
 - Si `codigoBarras` se omite o va vacío al crear un producto, se genera automáticamente con formato `INT-XXXXXX`.

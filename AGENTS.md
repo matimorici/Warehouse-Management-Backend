@@ -239,7 +239,7 @@ CORS is global (see `SecurityConfig`), not per controller. All routes under `/ap
 | Method | Path | Auth | Body | Returns |
 |--------|------|------|------|---------|
 | POST | `/api/movimientos-fisicos` | No | `PhysicalMovementCreateDTO`: `idProduct` (required), `idLocationTo` (required), `idLocationFrom`? (the user comes from the session) | 201 `PhysicalMovementResponseDTO` |
-| GET | `/api/movimientos-fisicos` | No | — (optional filters `?idProduct=`, `?idUser=`, `?from=&to=`) | `List<PhysicalMovementResponseDTO>` |
+| GET | `/api/movimientos-fisicos` | No | — (optional filters `?idProduct=`, `?idUser=`, `?from=&to=`; `?page=` from 0, `?size=` default 50, max 200) | `PageResponseDTO<PhysicalMovementResponseDTO>`: `content`, `page`, `size`, `totalElements`, `totalPages`; newest first |
 
 Append-only feature: there is no `PUT` (update) or `DELETE`, and no `GET /{id}` (the composite PK includes a `LocalDateTime`). The `dateTime` is always generated server-side (`LocalDateTime.now()`); it cannot be set by the client.
 

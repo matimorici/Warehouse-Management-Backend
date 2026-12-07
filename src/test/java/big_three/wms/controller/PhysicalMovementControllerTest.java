@@ -1,6 +1,7 @@
 package big_three.wms.controller;
 
 import big_three.wms.config.SecurityConfig;
+import big_three.wms.dto.PageResponseDTO;
 import big_three.wms.dto.PhysicalMovementResponseDTO;
 import big_three.wms.service.PhysicalMovementService;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -92,51 +95,78 @@ class PhysicalMovementControllerTest {
                 .andExpect(jsonPath("$.error").value("Product not found"));
     }
 
+    private PageResponseDTO<PhysicalMovementResponseDTO> pagina() {
+        return new PageResponseDTO<>(List.of(response()), 0, 50, 1, 1);
+    }
+
     @Test
-    void list_returns200() throws Exception {
-        when(movementService.findAll()).thenReturn(List.of(response()));
+    void list_returnsPageWithDefaults() throws Exception {
+        when(movementService.findAll(0, 50)).thenReturn(pagina());
 
         mockMvc.perform(get("/api/movimientos-fisicos"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idProduct").value(1));
+                .andExpect(jsonPath("$.content[0].idProduct").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(50))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void list_passesPageAndSize() throws Exception {
+        when(movementService.findAll(3, 20)).thenReturn(pagina());
+
+        mockMvc.perform(get("/api/movimientos-fisicos").param("page", "3").param("size", "20"))
+                .andExpect(status().isOk());
+
+        verify(movementService).findAll(3, 20);
     }
 
     @Test
     void list_byIdProduct_returns200() throws Exception {
-        when(movementService.findByIdProduct(1L)).thenReturn(List.of(response()));
+        when(movementService.findByIdProduct(1L, 0, 50)).thenReturn(pagina());
 
         mockMvc.perform(get("/api/movimientos-fisicos").param("idProduct", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idLocationTo").value(20));
+                .andExpect(jsonPath("$.content[0].idLocationTo").value(20));
     }
 
     @Test
     void list_byIdUser_returns200() throws Exception {
-        when(movementService.findByIdUser(30L)).thenReturn(List.of(response()));
+        when(movementService.findByIdUser(30L, 0, 50)).thenReturn(pagina());
 
         mockMvc.perform(get("/api/movimientos-fisicos").param("idUser", "30"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idUser").value(30));
+                .andExpect(jsonPath("$.content[0].idUser").value(30));
     }
 
     @Test
     void list_byDateTimeRange_returns200() throws Exception {
-        when(movementService.findByDateTimeRange(any(), any())).thenReturn(List.of(response()));
+        when(movementService.findByDateTimeRange(any(), any(), eq(0), eq(50))).thenReturn(pagina());
 
         mockMvc.perform(get("/api/movimientos-fisicos")
                         .param("from", "2026-09-01T00:00:00")
                         .param("to", "2026-09-30T23:59:59"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idProduct").value(1));
+                .andExpect(jsonPath("$.content[0].idProduct").value(1));
     }
 
     @Test
     void list_onlyFrom_returns400() throws Exception {
-        when(movementService.findByDateTimeRange(any(), any()))
-                .thenThrow(new IllegalArgumentException("Both 'from' and 'to' are required for date range filtering"));
+        when(movementService.findByDateTimeRange(any(), any(), eq(0), eq(50)))
+                .thenThrow(new IllegalArgumentException("Se requieren tanto fecha de inicio como de fin"));
 
         mockMvc.perform(get("/api/movimientos-fisicos").param("from", "2026-09-01T00:00:00"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Both 'from' and 'to' are required for date range filtering"));
+                .andExpect(jsonPath("$.error").value("Se requieren tanto fecha de inicio como de fin"));
+    }
+
+    @Test
+    void list_invalidSize_returns400() throws Exception {
+        when(movementService.findAll(0, 500))
+                .thenThrow(new IllegalArgumentException("El tamaño de página debe estar entre 1 y 200"));
+
+        mockMvc.perform(get("/api/movimientos-fisicos").param("size", "500"))
+                .andExpect(status().isBadRequest());
     }
 }
