@@ -101,6 +101,13 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
 
 - [X] **Docs for the review points (3 & 4).** (3) The old `stock` FK `ON DELETE CASCADE` note referred to the former physical delete; product deletion is now logical (1B), so that manual delete path no longer exists. (4) README migrations section notes Flyway Community has no auto-rollback; recovery is a compensating `V<n+1>`.
 
+## Revisión de lógica y rendimiento (diciembre 2026)
+
+- [X] Correcciones 01–09 en `docs/correcciones/` (stock atómico, usuario de la sesión, bajas de producto, edición de órdenes, productos repetidos, códigos de error, índices V6, guardado en lote, config).
+- [ ] Correr `./mvnw test` y las pruebas manuales de 01 y 08 (los cambios se escribieron sin poder compilar).
+- [ ] Decisiones pendientes: significado de `cantidad_pendiente`, sobrescritura manual de stock, proveedor de los productos en órdenes de compra, errores de negocio que siguen en 500, paginación, `UNIQUE` en `usuario.cuil`. Detalle en `docs/correcciones/README.md`.
+- [ ] Caché de reportes por período con vistas materializadas + `@Scheduled` (plan en `docs/correcciones/README.md`).
+
 ## Baja lógica y reportes (feature en curso)
 
 - [X] **1A — Migración V5, usuario actual y baja lógica de órdenes.**

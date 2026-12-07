@@ -137,11 +137,14 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 
 - Si `codigoBarras` se omite o va vacío al crear un producto, se genera automáticamente con formato `INT-XXXXXX`.
 - Crear o actualizar una orden de retiro resta `cantidadDisponible` y suma `cantidadPendiente`; al darla de baja se revierte.
+- El operario de una orden de retiro y el usuario de un movimiento físico salen de la sesión, no del body.
 - Recibir una orden de compra suma `cantidadDisponible`; solo las órdenes `PENDIENTE` se pueden editar, y al dar de baja una recibida se revierte el stock.
 - Los `DELETE` de usuarios, productos, proveedores, ubicaciones y órdenes son bajas lógicas.
 - Los errores de validación devuelven `400` con mensajes en español.
+- Un recurso inexistente o dado de baja devuelve `404`; un conflicto con una restricción de la base, `409`.
 
 ## Documentación adicional
 
 - `AGENTS.md`: referencia técnica detallada (entidades, reglas de negocio, tests, seguridad y convenciones).
 - `TODO.md`: backlog y pendientes del proyecto.
+- `docs/correcciones/`: correcciones de lógica de negocio y rendimiento (qué, por qué y cómo), cambios visibles para el frontend y decisiones pendientes.
