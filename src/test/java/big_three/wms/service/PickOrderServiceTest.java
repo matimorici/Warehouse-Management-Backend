@@ -12,6 +12,8 @@ import big_three.wms.repository.UserRepository;
 import big_three.wms.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -46,6 +48,13 @@ class PickOrderServiceTest {
 
     @InjectMocks
     private PickOrderService pickOrderService;
+
+    @SuppressWarnings("unchecked")
+    private List<PickOrderLine> lineasGuardadas() {
+        ArgumentCaptor<List<PickOrderLine>> captor = ArgumentCaptor.forClass(List.class);
+        verify(pickOrderLineRepository).saveAll(captor.capture());
+        return captor.getValue();
+    }
 
     private PickOrderLineCreateDTO line(Long idProducto, int cantidad) {
         PickOrderLineCreateDTO line = new PickOrderLineCreateDTO();
@@ -107,8 +116,9 @@ class PickOrderServiceTest {
         assertEquals(2, response.getLineasRetiro().size());
         assertNotNull(response.getFechaHora());
 
-        verify(pickOrderLineRepository).save(argThat(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 1L));
-        verify(pickOrderLineRepository).save(argThat(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 2L));
+        List<PickOrderLine> guardadas = lineasGuardadas();
+        assertTrue(guardadas.stream().anyMatch(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 1L));
+        assertTrue(guardadas.stream().anyMatch(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 2L));
         verify(productService).ajustarStock(1L, -2, 2);
         verify(productService).ajustarStock(2L, -5, 5);
     }
@@ -212,7 +222,11 @@ class PickOrderServiceTest {
         PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(line(2L, 4)));
 
         verify(productService).revertirStock(1L, 3, -3);
-        verify(pickOrderLineRepository).deleteAll(oldLines);
+        // Primero se borran (y se ejecutan) las líneas viejas, después se insertan las nuevas.
+        InOrder orden = inOrder(pickOrderLineRepository);
+        orden.verify(pickOrderLineRepository).deleteAll(oldLines);
+        orden.verify(pickOrderLineRepository).flush();
+        orden.verify(pickOrderLineRepository).saveAll(any());
         verify(productService).ajustarStock(2L, -4, 4);
         assertEquals(1, response.getLineasRetiro().size());
         assertEquals(2L, response.getLineasRetiro().get(0).getIdProducto());
@@ -223,7 +237,7 @@ class PickOrderServiceTest {
         when(pickOrderRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(RuntimeException.class, () -> pickOrderService.update(99L, orderDto(line(1L, 2))));
-        verify(pickOrderLineRepository, never()).save(any());
+        verify(pickOrderLineRepository, never()).saveAll(any());
     }
 
     @Test
@@ -235,7 +249,7 @@ class PickOrderServiceTest {
 
         assertEquals("Orden de retiro no encontrada", ex.getMessage());
         verify(pickOrderRepository, never()).save(any());
-        verify(pickOrderLineRepository, never()).save(any());
+        verify(pickOrderLineRepository, never()).saveAll(any());
     }
 
     @Test

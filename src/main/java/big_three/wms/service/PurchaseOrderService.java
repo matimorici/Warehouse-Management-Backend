@@ -64,13 +64,7 @@ public class PurchaseOrderService {
         order.setStatus(PurchaseOrder.Status.PENDIENTE);
         PurchaseOrder savedOrder = purchaseOrderRepository.save(order);
 
-        for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
-            PurchaseOrderLine orderLine = new PurchaseOrderLine();
-            orderLine.setIdPurchaseOrder(savedOrder.getIdPurchaseOrder());
-            orderLine.setIdProduct(line.getIdProduct());
-            orderLine.setAmount(line.getAmount());
-            purchaseOrderLineRepository.save(orderLine);
-        }
+        purchaseOrderLineRepository.saveAll(nuevasLineas(savedOrder.getIdPurchaseOrder(), dto.getLines()));
 
         return buildResponse(savedOrder);
     }
@@ -134,14 +128,11 @@ public class PurchaseOrderService {
         // PENDIENTE no movió stock: alcanza con reemplazar las líneas.
         List<PurchaseOrderLine> oldLines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
         purchaseOrderLineRepository.deleteAll(oldLines);
+        // Ejecuta los DELETE ya: si no, Hibernate manda los INSERT primero y una línea que
+        // se conserva (mismo producto) chocaría con la vieja por la clave primaria.
+        purchaseOrderLineRepository.flush();
 
-        for (PurchaseOrderLineCreateDTO line : dto.getLines()) {
-            PurchaseOrderLine orderLine = new PurchaseOrderLine();
-            orderLine.setIdPurchaseOrder(id);
-            orderLine.setIdProduct(line.getIdProduct());
-            orderLine.setAmount(line.getAmount());
-            purchaseOrderLineRepository.save(orderLine);
-        }
+        purchaseOrderLineRepository.saveAll(nuevasLineas(id, dto.getLines()));
 
         return buildResponse(purchaseOrder);
     }
@@ -160,6 +151,16 @@ public class PurchaseOrderService {
         purchaseOrder.setDeletedDateTime(LocalDateTime.now());
         purchaseOrder.setIdDeletedByUser(currentUserProvider.requireCurrentUserId());
         purchaseOrderRepository.save(purchaseOrder);
+    }
+
+    private static List<PurchaseOrderLine> nuevasLineas(Long idPurchaseOrder, List<PurchaseOrderLineCreateDTO> lineas) {
+        return lineas.stream().map(line -> {
+            PurchaseOrderLine orderLine = new PurchaseOrderLine();
+            orderLine.setIdPurchaseOrder(idPurchaseOrder);
+            orderLine.setIdProduct(line.getIdProduct());
+            orderLine.setAmount(line.getAmount());
+            return orderLine;
+        }).toList();
     }
 
     // La PK de las líneas es (orden, producto): un producto repetido haría fallar el INSERT

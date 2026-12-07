@@ -66,13 +66,7 @@ public class PickOrderService {
         order.setFechaHora(LocalDateTime.now());
         PickOrder savedOrder = pickOrderRepository.save(order);
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            PickOrderLine line = new PickOrderLine();
-            line.setIdOrdenRetiro(savedOrder.getIdOrdenRetiro());
-            line.setIdProducto(lineaRetiro.getIdProducto());
-            line.setCantidad(lineaRetiro.getCantidad());
-            pickOrderLineRepository.save(line);
-        }
+        pickOrderLineRepository.saveAll(nuevasLineas(savedOrder.getIdOrdenRetiro(), dto.getLineasRetiro()));
 
         for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
             productService.ajustarStock(lineaRetiro.getIdProducto(),
@@ -112,14 +106,11 @@ public class PickOrderService {
         }
 
         pickOrderLineRepository.deleteAll(oldLines);
+        // Ejecuta los DELETE ya: si no, Hibernate manda los INSERT primero y una línea que
+        // se conserva (mismo producto) chocaría con la vieja por la clave primaria.
+        pickOrderLineRepository.flush();
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            PickOrderLine line = new PickOrderLine();
-            line.setIdOrdenRetiro(id);
-            line.setIdProducto(lineaRetiro.getIdProducto());
-            line.setCantidad(lineaRetiro.getCantidad());
-            pickOrderLineRepository.save(line);
-        }
+        pickOrderLineRepository.saveAll(nuevasLineas(id, dto.getLineasRetiro()));
 
         for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
             productService.ajustarStock(lineaRetiro.getIdProducto(),
@@ -140,6 +131,16 @@ public class PickOrderService {
         order.setFechaBaja(LocalDateTime.now());
         order.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         pickOrderRepository.save(order);
+    }
+
+    private static List<PickOrderLine> nuevasLineas(Long idOrdenRetiro, List<PickOrderLineCreateDTO> lineas) {
+        return lineas.stream().map(lineaRetiro -> {
+            PickOrderLine line = new PickOrderLine();
+            line.setIdOrdenRetiro(idOrdenRetiro);
+            line.setIdProducto(lineaRetiro.getIdProducto());
+            line.setCantidad(lineaRetiro.getCantidad());
+            return line;
+        }).toList();
     }
 
     // La PK de las líneas es (orden, producto): un producto repetido haría fallar el INSERT
