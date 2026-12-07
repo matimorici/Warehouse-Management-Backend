@@ -123,7 +123,9 @@ class PurchaseOrderServiceTest {
         List<PurchaseOrderLine> guardadas = lineasGuardadas();
         assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 1L));
         assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
-        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+        // Lo pedido queda como cantidad pendiente hasta que se reciba.
+        verify(productService).ajustarStock(1L, 0, 2);
+        verify(productService).ajustarStock(2L, 0, 5);
     }
 
     @Test
@@ -220,7 +222,7 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    void update_pendiente_replacesLinesWithoutStockAdjustment() {
+    void update_pendiente_replacesLinesAndMovesPendiente() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.PENDIENTE)));
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
@@ -234,7 +236,8 @@ class PurchaseOrderServiceTest {
         verify(purchaseOrderLineRepository).deleteAll(oldLines);
         List<PurchaseOrderLine> guardadas = lineasGuardadas();
         assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
-        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+        verify(productService).revertirStock(1L, 0, -3);
+        verify(productService).ajustarStock(2L, 0, 4);
         assertEquals(1, response.getLines().size());
         assertEquals(2L, response.getLines().get(0).getIdProduct());
     }
@@ -304,8 +307,8 @@ class PurchaseOrderServiceTest {
         LocalDateTime before = LocalDateTime.now();
         PurchaseOrderResponseDTO response = purchaseOrderService.receive(10L);
 
-        verify(productService).ajustarStock(1L, 3, 0);
-        verify(productService).ajustarStock(2L, 5, 0);
+        verify(productService).ajustarStock(1L, 3, -3);
+        verify(productService).ajustarStock(2L, 5, -5);
         assertEquals("RECIBIDA", response.getStatus());
         assertNotNull(order.getReceivedDateTime());
         assertFalse(order.getReceivedDateTime().isBefore(before));
@@ -373,7 +376,7 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    void deleteById_pendiente_doesNotAdjustStockAndMarksDeleted() {
+    void deleteById_pendiente_releasesPendienteAndMarksDeleted() {
         PurchaseOrder order = order(10L, PurchaseOrder.Status.PENDIENTE);
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order));
         List<PurchaseOrderLine> lines = List.of(savedLine(10L, 1L, 3));
@@ -382,6 +385,7 @@ class PurchaseOrderServiceTest {
 
         purchaseOrderService.deleteById(10L);
 
+        verify(productService).revertirStock(1L, 0, -3);
         verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
         assertNotNull(order.getDeletedDateTime());
         assertEquals(7L, order.getIdDeletedByUser());

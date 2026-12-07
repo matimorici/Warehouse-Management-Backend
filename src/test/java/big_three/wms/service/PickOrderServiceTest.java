@@ -119,8 +119,8 @@ class PickOrderServiceTest {
         List<PickOrderLine> guardadas = lineasGuardadas();
         assertTrue(guardadas.stream().anyMatch(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 1L));
         assertTrue(guardadas.stream().anyMatch(l -> l.getIdOrdenRetiro() == 10L && l.getIdProducto() == 2L));
-        verify(productService).ajustarStock(1L, -2, 2);
-        verify(productService).ajustarStock(2L, -5, 5);
+        verify(productService).ajustarStock(1L, -2, 0);
+        verify(productService).ajustarStock(2L, -5, 0);
     }
 
     @Test
@@ -221,13 +221,13 @@ class PickOrderServiceTest {
 
         PickOrderResponseDTO response = pickOrderService.update(10L, orderDto(line(2L, 4)));
 
-        verify(productService).revertirStock(1L, 3, -3);
+        verify(productService).revertirStock(1L, 3, 0);
         // Primero se borran (y se ejecutan) las líneas viejas, después se insertan las nuevas.
         InOrder orden = inOrder(pickOrderLineRepository);
         orden.verify(pickOrderLineRepository).deleteAll(oldLines);
         orden.verify(pickOrderLineRepository).flush();
         orden.verify(pickOrderLineRepository).saveAll(any());
-        verify(productService).ajustarStock(2L, -4, 4);
+        verify(productService).ajustarStock(2L, -4, 0);
         assertEquals(1, response.getLineasRetiro().size());
         assertEquals(2L, response.getLineasRetiro().get(0).getIdProducto());
     }
@@ -262,8 +262,8 @@ class PickOrderServiceTest {
 
         pickOrderService.deleteById(10L);
 
-        verify(productService).revertirStock(1L, 3, -3);
-        verify(productService).revertirStock(2L, 5, -5);
+        verify(productService).revertirStock(1L, 3, 0);
+        verify(productService).revertirStock(2L, 5, 0);
         assertNotNull(order.getFechaBaja());
         assertEquals(7L, order.getIdUsuarioBaja());
         verify(pickOrderRepository).save(order);

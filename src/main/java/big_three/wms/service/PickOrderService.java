@@ -69,8 +69,8 @@ public class PickOrderService {
         pickOrderLineRepository.saveAll(nuevasLineas(savedOrder.getIdOrdenRetiro(), dto.getLineasRetiro()));
 
         for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
-            productService.ajustarStock(lineaRetiro.getIdProducto(),
-                    -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
+            // Un retiro solo descuenta disponible: no hay un paso posterior de "completar".
+            productService.ajustarStock(lineaRetiro.getIdProducto(), -lineaRetiro.getCantidad(), 0);
         }
 
         return buildResponse(savedOrder);
@@ -101,8 +101,7 @@ public class PickOrderService {
 
         List<PickOrderLine> oldLines = pickOrderLineRepository.findByIdOrdenRetiro(id);
         for (PickOrderLine oldLine : porProducto(oldLines, PickOrderLine::getIdProducto)) {
-            productService.revertirStock(oldLine.getIdProducto(),
-                    oldLine.getCantidad(), -oldLine.getCantidad());
+            productService.revertirStock(oldLine.getIdProducto(), oldLine.getCantidad(), 0);
         }
 
         pickOrderLineRepository.deleteAll(oldLines);
@@ -113,8 +112,8 @@ public class PickOrderService {
         pickOrderLineRepository.saveAll(nuevasLineas(id, dto.getLineasRetiro()));
 
         for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
-            productService.ajustarStock(lineaRetiro.getIdProducto(),
-                    -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
+            // Un retiro solo descuenta disponible: no hay un paso posterior de "completar".
+            productService.ajustarStock(lineaRetiro.getIdProducto(), -lineaRetiro.getCantidad(), 0);
         }
 
         return buildResponse(order);
@@ -125,8 +124,7 @@ public class PickOrderService {
         PickOrder order = findActiveOrThrow(id);
         List<PickOrderLine> lines = pickOrderLineRepository.findByIdOrdenRetiro(id);
         for (PickOrderLine line : porProducto(lines, PickOrderLine::getIdProducto)) {
-            productService.revertirStock(line.getIdProducto(),
-                    line.getCantidad(), -line.getCantidad());
+            productService.revertirStock(line.getIdProducto(), line.getCantidad(), 0);
         }
         order.setFechaBaja(LocalDateTime.now());
         order.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());

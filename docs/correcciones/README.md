@@ -18,6 +18,7 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 04 | [04-editar-solo-ordenes-pendientes.md](04-editar-solo-ordenes-pendientes.md) | Se podían editar órdenes de compra recibidas (reescribiendo stock e historia) o canceladas. |
 | 05 | [05-productos-repetidos-en-ordenes.md](05-productos-repetidos-en-ordenes.md) | Un producto repetido en una orden daba 500 con SQL. Ahora 400 con mensaje claro. |
 | 06 | [06-codigos-de-error.md](06-codigos-de-error.md) | "No encontrado" → 404, errores de integridad → 409 sin SQL, 500 logueado y a prueba de mensajes `null`. |
+| 10 | [10-cantidad-pendiente.md](10-cantidad-pendiente.md) | `cantidad_pendiente` pasa a ser lo pedido a proveedores y no recibido. Los retiros solo descuentan disponible; migración V7 recalcula los datos. |
 
 ## Rendimiento
 
@@ -37,19 +38,15 @@ cambio. Hay un commit por archivo, en el mismo orden.
 - `DELETE /api/productos/{id}` responde **400** si el producto está en una orden de
   compra pendiente.
 - Una orden con un producto repetido responde **400**.
+- `cantidadPendiente` ahora es lo pedido a proveedores y no recibido (ver 10): los retiros
+  ya no la suman y las órdenes de compra sí.
 
 ## Pendientes que necesitan una decisión del equipo
 
 Estos puntos salieron de la misma revisión pero **no se implementaron**: cambian el
 modelo o el contrato con el frontend, y conviene acordarlos antes.
 
-1. **¿Qué significa `cantidad_pendiente`?** Hoy una orden de retiro la sube y nada la
-   baja (salvo dar de baja la orden): las órdenes de retiro no tienen un estado
-   "completada". Las de compra no la tocan. El número crece para siempre y aparece en
-   los reportes de stock. Dos opciones:
-   - *reservado para retirar*: agregar un estado `COMPLETADA` al retiro que la descuente;
-   - *en camino desde el proveedor*: que crear una orden de compra la sume y recibirla la
-     reste (y sume al disponible).
+1. ~~**¿Qué significa `cantidad_pendiente`?**~~ Resuelto en 10: lo pedido a proveedores y no recibido.
 2. **Sobrescritura manual de stock.** `PUT /api/productos/{id}` (si trae cantidades) y
    `PUT /api/productos/{id}/stock` reemplazan las cantidades por un número fijo, los puede
    usar cualquier operario y no queda registro. Si el formulario de edición de producto

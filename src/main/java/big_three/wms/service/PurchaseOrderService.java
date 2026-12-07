@@ -66,6 +66,11 @@ public class PurchaseOrderService {
 
         purchaseOrderLineRepository.saveAll(nuevasLineas(savedOrder.getIdPurchaseOrder(), dto.getLines()));
 
+        // Lo pedido y todavía no recibido es cantidad pendiente.
+        for (PurchaseOrderLineCreateDTO line : porProducto(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct)) {
+            productService.ajustarStock(line.getIdProduct(), 0, line.getAmount());
+        }
+
         return buildResponse(savedOrder);
     }
 
@@ -92,7 +97,8 @@ public class PurchaseOrderService {
         }
 
         for (PurchaseOrderLine orderLine : porProducto(purchaseOrderLineRepository.findByIdPurchaseOrder(id), PurchaseOrderLine::getIdProduct)) {
-            productService.ajustarStock(orderLine.getIdProduct(), orderLine.getAmount(), 0);
+            // Al recibir, las unidades pasan de pendiente a disponible.
+            productService.ajustarStock(orderLine.getIdProduct(), orderLine.getAmount(), -orderLine.getAmount());
         }
 
         purchaseOrder.setStatus(PurchaseOrder.Status.RECIBIDA);
@@ -125,14 +131,21 @@ public class PurchaseOrderService {
         purchaseOrder.setIdSupplier(dto.getIdSupplier());
         purchaseOrderRepository.save(purchaseOrder);
 
-        // PENDIENTE no movió stock: alcanza con reemplazar las líneas.
+        // La orden pendiente solo movió cantidad pendiente: se saca la de las líneas viejas
+        // y se suma la de las nuevas.
         List<PurchaseOrderLine> oldLines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
+        for (PurchaseOrderLine oldLine : porProducto(oldLines, PurchaseOrderLine::getIdProduct)) {
+            productService.revertirStock(oldLine.getIdProduct(), 0, -oldLine.getAmount());
+        }
         purchaseOrderLineRepository.deleteAll(oldLines);
         // Ejecuta los DELETE ya: si no, Hibernate manda los INSERT primero y una línea que
         // se conserva (mismo producto) chocaría con la vieja por la clave primaria.
         purchaseOrderLineRepository.flush();
 
         purchaseOrderLineRepository.saveAll(nuevasLineas(id, dto.getLines()));
+        for (PurchaseOrderLineCreateDTO line : porProducto(dto.getLines(), PurchaseOrderLineCreateDTO::getIdProduct)) {
+            productService.ajustarStock(line.getIdProduct(), 0, line.getAmount());
+        }
 
         return buildResponse(purchaseOrder);
     }
@@ -143,8 +156,14 @@ public class PurchaseOrderService {
 
         List<PurchaseOrderLine> lines = purchaseOrderLineRepository.findByIdPurchaseOrder(id);
         if (purchaseOrder.getStatus() == PurchaseOrder.Status.RECIBIDA) {
+            // Lo recibido ya está en disponible: se descuenta de ahí.
             for (PurchaseOrderLine line : porProducto(lines, PurchaseOrderLine::getIdProduct)) {
                 productService.revertirStock(line.getIdProduct(), -line.getAmount(), 0);
+            }
+        } else if (purchaseOrder.getStatus() == PurchaseOrder.Status.PENDIENTE) {
+            // Ya no se espera: se libera la cantidad pendiente.
+            for (PurchaseOrderLine line : porProducto(lines, PurchaseOrderLine::getIdProduct)) {
+                productService.revertirStock(line.getIdProduct(), 0, -line.getAmount());
             }
         }
 
