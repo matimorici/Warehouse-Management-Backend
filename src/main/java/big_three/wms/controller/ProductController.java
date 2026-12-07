@@ -50,6 +50,12 @@ public class ProductController {
         return ResponseEntity.ok(productService.update(id, dto));
     }
 
+    /** Vuelve a activar un producto dado de baja. */
+    @PostMapping("/{id}/reactivar")
+    public ResponseEntity<ProductResponseDTO> reactivar(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.reactivar(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         productService.deleteById(id);

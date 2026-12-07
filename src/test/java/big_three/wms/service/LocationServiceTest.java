@@ -1,5 +1,9 @@
 package big_three.wms.service;
 
+import java.time.LocalDateTime;
+import org.mockito.ArgumentCaptor;
+import big_three.wms.repository.UbicacionReactivacionRepository;
+import big_three.wms.model.UbicacionReactivacion;
 import big_three.wms.dto.LocationCreateDTO;
 import big_three.wms.dto.LocationResponseDTO;
 import big_three.wms.model.Location;
@@ -26,6 +30,9 @@ class LocationServiceTest {
 
     @Mock
     private CurrentUserProvider currentUserProvider;
+
+    @Mock
+    private UbicacionReactivacionRepository ubicacionReactivacionRepository;
 
     @InjectMocks
     private LocationService locationService;
@@ -160,5 +167,34 @@ class LocationServiceTest {
         assertEquals(2L, location.getIdDeletedByUser());
         verify(locationRepository).save(location);
         verify(locationRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void reactivar_deletedLocation_clearsBajaAndRecordsHistory() {
+        Location borrada = location(1L, "Estante 1");
+        borrada.setDeletedDateTime(LocalDateTime.of(2026, 3, 1, 10, 0));
+        borrada.setIdDeletedByUser(2L);
+        when(locationRepository.findById(1L)).thenReturn(Optional.of(borrada));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(7L);
+        when(locationRepository.save(any(Location.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LocationResponseDTO response = locationService.reactivar(1L);
+
+        assertEquals(1L, response.getId());
+        assertNull(borrada.getDeletedDateTime());
+        assertNull(borrada.getIdDeletedByUser());
+        ArgumentCaptor<UbicacionReactivacion> captor = ArgumentCaptor.forClass(UbicacionReactivacion.class);
+        verify(ubicacionReactivacionRepository).save(captor.capture());
+        assertEquals(1L, captor.getValue().getIdUbicacion());
+        assertEquals(2L, captor.getValue().getIdUsuarioBajaAnterior());
+        assertEquals(7L, captor.getValue().getIdUsuarioReactivacion());
+    }
+
+    @Test
+    void reactivar_activeLocation_throws() {
+        when(locationRepository.findById(1L)).thenReturn(Optional.of(location(1L, "Estante 1")));
+
+        assertThrows(IllegalArgumentException.class, () -> locationService.reactivar(1L));
+        verify(ubicacionReactivacionRepository, never()).save(any());
     }
 }

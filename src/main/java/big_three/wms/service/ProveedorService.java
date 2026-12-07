@@ -1,5 +1,7 @@
 package big_three.wms.service;
 
+import big_three.wms.repository.ProveedorReactivacionRepository;
+import big_three.wms.model.ProveedorReactivacion;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Proveedor;
 import big_three.wms.model.PurchaseOrder;
@@ -21,15 +23,18 @@ public class ProveedorService {
     private final ProveedorRepository proveedorRepository;
     private final ProductRepository productRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final ProveedorReactivacionRepository proveedorReactivacionRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ProveedorService(ProveedorRepository proveedorRepository,
                             ProductRepository productRepository,
                             PurchaseOrderRepository purchaseOrderRepository,
+                            ProveedorReactivacionRepository proveedorReactivacionRepository,
                             CurrentUserProvider currentUserProvider) {
         this.proveedorRepository = proveedorRepository;
         this.productRepository = productRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
+        this.proveedorReactivacionRepository = proveedorReactivacionRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -93,6 +98,31 @@ public class ProveedorService {
         p.setFechaBaja(LocalDateTime.now());
         p.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         proveedorRepository.save(p);
+    }
+
+    /**
+     * Vuelve a activar un proveedor dado de baja. Guarda antes la baja que se deshace en
+     * proveedor_reactivacion. Sus productos dados de baja no se reactivan solos.
+     */
+    @Transactional
+    public ProveedorResponseDTO reactivar(Long id) {
+        Proveedor p = proveedorRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
+        if (p.getFechaBaja() == null) {
+            throw new IllegalArgumentException("El proveedor ya está activo");
+        }
+
+        ProveedorReactivacion registro = new ProveedorReactivacion();
+        registro.setIdProveedor(id);
+        registro.setFechaBajaAnterior(p.getFechaBaja());
+        registro.setIdUsuarioBajaAnterior(p.getIdUsuarioBaja());
+        registro.setFechaReactivacion(LocalDateTime.now());
+        registro.setIdUsuarioReactivacion(currentUserProvider.requireCurrentUserId());
+        proveedorReactivacionRepository.save(registro);
+
+        p.setFechaBaja(null);
+        p.setIdUsuarioBaja(null);
+        return convertToResponseDTO(proveedorRepository.save(p));
     }
 
     private ProveedorResponseDTO convertToResponseDTO(Proveedor proveedor) {

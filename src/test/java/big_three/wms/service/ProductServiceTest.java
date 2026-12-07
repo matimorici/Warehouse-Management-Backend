@@ -1,5 +1,7 @@
 package big_three.wms.service;
 
+import big_three.wms.repository.ProductoReactivacionRepository;
+import big_three.wms.model.ProductoReactivacion;
 import big_three.wms.exception.ConflictException;
 import big_three.wms.dto.ProductCreateDTO;
 import big_three.wms.dto.ProductResponseDTO;
@@ -46,6 +48,9 @@ class ProductServiceTest {
 
     @Mock
     private PurchaseOrderLineRepository purchaseOrderLineRepository;
+
+    @Mock
+    private ProductoReactivacionRepository productoReactivacionRepository;
 
     @Mock
     private CurrentUserProvider currentUserProvider;
@@ -500,5 +505,55 @@ class ProductServiceTest {
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(productRepository, never()).save(any());
+    }
+
+    private Product deletedProduct(Long id, Proveedor proveedor) {
+        Product product = activeProduct(id);
+        product.setProveedor(proveedor);
+        product.setFechaBaja(LocalDateTime.of(2026, 3, 1, 10, 0));
+        product.setIdUsuarioBaja(2L);
+        return product;
+    }
+
+    @Test
+    void reactivar_deletedProduct_clearsBajaAndRecordsHistory() {
+        Product product = deletedProduct(1L, proveedor(1L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(7L);
+        when(stockRepository.findById(1L)).thenReturn(Optional.of(stock(1L, 0, 0)));
+
+        ProductResponseDTO response = productService.reactivar(1L);
+
+        assertEquals(1L, response.getIdProducto());
+        assertNull(product.getFechaBaja());
+        assertNull(product.getIdUsuarioBaja());
+        verify(productRepository).save(product);
+        ArgumentCaptor<ProductoReactivacion> captor = ArgumentCaptor.forClass(ProductoReactivacion.class);
+        verify(productoReactivacionRepository).save(captor.capture());
+        assertEquals(1L, captor.getValue().getIdProducto());
+        assertEquals(LocalDateTime.of(2026, 3, 1, 10, 0), captor.getValue().getFechaBajaAnterior());
+        assertEquals(2L, captor.getValue().getIdUsuarioBajaAnterior());
+        assertEquals(7L, captor.getValue().getIdUsuarioReactivacion());
+    }
+
+    @Test
+    void reactivar_activeProduct_throws() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(activeProduct(1L)));
+
+        assertThrows(IllegalArgumentException.class, () -> productService.reactivar(1L));
+        verify(productoReactivacionRepository, never()).save(any());
+    }
+
+    @Test
+    void reactivar_withDeletedSupplier_throws() {
+        Proveedor proveedorBorrado = proveedor(1L);
+        proveedorBorrado.setFechaBaja(LocalDateTime.of(2026, 2, 1, 0, 0));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(deletedProduct(1L, proveedorBorrado)));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> productService.reactivar(1L));
+
+        assertTrue(ex.getMessage().contains("proveedor"));
+        verify(productRepository, never()).save(any());
+        verify(productoReactivacionRepository, never()).save(any());
     }
 }

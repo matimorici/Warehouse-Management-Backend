@@ -24,6 +24,7 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | 13 | [13-proveedores-por-producto.md](13-proveedores-por-producto.md) | Las órdenes de compra solo aceptan productos del proveedor; un producto puede tener proveedores adicionales (V8) y el 409 trae los ids para ofrecer asociarlo. |
 | 16 | [16-cuil-unico.md](16-cuil-unico.md) | CUIL `UNIQUE` en la base (V10) y normalizado a `XX-XXXXXXXX-X`; con o sin guiones es el mismo usuario, también en el login. |
 | 17 | [17-reactivar-usuarios.md](17-reactivar-usuarios.md) | `POST /api/usuarios/{id}/reactivar` con historial (V11); el alta con el CUIL de alguien dado de baja ofrece reactivarlo. |
+| 18 | [18-reactivar-productos-proveedores-ubicaciones.md](18-reactivar-productos-proveedores-ubicaciones.md) | Reactivación de productos, proveedores y ubicaciones con historial (V12); el alta con un código de barras o CUIT de un registro dado de baja ofrece reactivarlo. |
 
 ## Rendimiento
 
@@ -76,6 +77,5 @@ cambio. Hay un commit por archivo, en el mismo orden.
 ## Pendiente
 
 - CUIL duplicados reales (casos de ANSES): hoy la base los rechaza; propuesta en 16.
-- Reactivación de productos, proveedores y ubicaciones (hoy solo usuarios, ver 17).
 - Si el backend llega a correr en más de una instancia: ShedLock para el refresco de
   reportes (ver 15).

@@ -108,6 +108,7 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `GET` | `/api/productos[/{id}]` | Lista productos con stock o busca uno por ID |
 | `PUT` | `/api/productos/{id}` | Actualiza un producto |
 | `DELETE` | `/api/productos/{id}` | Baja lógica (solo sin stock disponible) |
+| `POST` | `/api/productos/{id}/reactivar` | Reactiva un producto dado de baja (su proveedor tiene que estar activo) |
 | `GET` | `/api/productos/{id}/stock` | Consulta el stock |
 | `PUT` | `/api/productos/{id}/stock` | Actualiza el stock |
 | `GET` | `/api/productos/{id}/barcode` | Devuelve el código de barras como PNG |
@@ -118,10 +119,12 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `GET` | `/api/proveedores[/{id}]` | Lista proveedores activos o busca uno por ID |
 | `PUT` | `/api/proveedores/{id}` | Actualiza un proveedor |
 | `DELETE` | `/api/proveedores/{id}` | Baja lógica (sin productos activos ni órdenes pendientes) |
+| `POST` | `/api/proveedores/{id}/reactivar` | Reactiva un proveedor dado de baja |
 | `POST` | `/api/ubicaciones` | Crea una ubicación |
 | `GET` | `/api/ubicaciones[/{id}]` | Lista ubicaciones activas o busca una por ID |
 | `PUT` | `/api/ubicaciones/{id}` | Actualiza una ubicación |
 | `DELETE` | `/api/ubicaciones/{id}` | Baja lógica (sin productos activos en la ubicación) |
+| `POST` | `/api/ubicaciones/{id}/reactivar` | Reactiva una ubicación dada de baja |
 | `POST` | `/api/valoraciones-proveedor` | Crea una valoración |
 | `GET` | `/api/valoraciones-proveedor[/{id}]` | Lista valoraciones (acepta `?idSupplier=`) o busca una por ID |
 | `PUT` | `/api/valoraciones-proveedor/{id}` | Actualiza una valoración (no cambia el proveedor) |

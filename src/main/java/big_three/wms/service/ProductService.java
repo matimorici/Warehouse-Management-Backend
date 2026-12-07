@@ -1,5 +1,7 @@
 package big_three.wms.service;
 
+import big_three.wms.repository.ProductoReactivacionRepository;
+import big_three.wms.model.ProductoReactivacion;
 import big_three.wms.exception.ConflictException;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Product;
@@ -30,17 +32,20 @@ public class ProductService {
     private final ProveedorRepository proveedorRepository;
     private final StockRepository stockRepository;
     private final PurchaseOrderLineRepository purchaseOrderLineRepository;
+    private final ProductoReactivacionRepository productoReactivacionRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ProductService(ProductRepository productRepository,
                           ProveedorRepository proveedorRepository,
                           StockRepository stockRepository,
                           PurchaseOrderLineRepository purchaseOrderLineRepository,
+                          ProductoReactivacionRepository productoReactivacionRepository,
                           CurrentUserProvider currentUserProvider) {
         this.productRepository = productRepository;
         this.proveedorRepository = proveedorRepository;
         this.stockRepository = stockRepository;
         this.purchaseOrderLineRepository = purchaseOrderLineRepository;
+        this.productoReactivacionRepository = productoReactivacionRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
@@ -183,6 +188,37 @@ public class ProductService {
         p.setFechaBaja(LocalDateTime.now());
         p.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         productRepository.save(p);
+    }
+
+    /**
+     * Vuelve a activar un producto dado de baja. Guarda antes la baja que se deshace en
+     * producto_reactivacion. El proveedor principal tiene que estar activo (si no, no se
+     * le podría comprar ni editar el producto). El stock se conserva tal como quedó.
+     */
+    @Transactional
+    public ProductResponseDTO reactivar(Long id) {
+        Product p = productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
+        if (p.getFechaBaja() == null) {
+            throw new IllegalArgumentException("El producto ya está activo");
+        }
+        if (p.getProveedor().getFechaBaja() != null) {
+            throw new IllegalArgumentException(
+                    "El proveedor principal del producto está dado de baja: reactivarlo primero");
+        }
+
+        ProductoReactivacion registro = new ProductoReactivacion();
+        registro.setIdProducto(id);
+        registro.setFechaBajaAnterior(p.getFechaBaja());
+        registro.setIdUsuarioBajaAnterior(p.getIdUsuarioBaja());
+        registro.setFechaReactivacion(LocalDateTime.now());
+        registro.setIdUsuarioReactivacion(currentUserProvider.requireCurrentUserId());
+        productoReactivacionRepository.save(registro);
+
+        p.setFechaBaja(null);
+        p.setIdUsuarioBaja(null);
+        productRepository.save(p);
+        return convertToResponseDTO(p, stockRepository.findById(id).orElse(null));
     }
 
     /**

@@ -118,4 +118,13 @@ class ProveedorControllerTest {
                 .andExpect(jsonPath("$.error")
                         .value("No se puede dar de baja un proveedor con productos activos u órdenes pendientes"));
     }
+
+    @Test
+    void reactivar_returns200() throws Exception {
+        when(proveedorService.reactivar(1L)).thenReturn(response());
+
+        mockMvc.perform(post("/api/proveedores/1/reactivar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idProveedor").value(1));
+    }
 }

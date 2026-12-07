@@ -460,6 +460,39 @@ public interface ReportRepository extends Repository<Product, Long> {
                   AND ub.fecha_baja >= :from
                   AND ub.fecha_baja < :toExclusive
                 UNION ALL
+                SELECT CAST('PRODUCTO' AS VARCHAR),
+                       CAST(r.id_producto AS BIGINT),
+                       CAST(CONCAT(p.nombre_producto, ' (', p.codigo_barras, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM producto_reactivacion r
+                JOIN producto p ON p.id_producto = r.id_producto
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
+                SELECT CAST('PROVEEDOR' AS VARCHAR),
+                       CAST(r.id_proveedor AS BIGINT),
+                       CAST(CONCAT(pr.razon_social, ' (', pr.cuit, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM proveedor_reactivacion r
+                JOIN proveedor pr ON pr.id_proveedor = r.id_proveedor
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
+                SELECT CAST('UBICACION' AS VARCHAR),
+                       CAST(r.id_ubicacion AS BIGINT),
+                       CAST(CONCAT(ub.nombre_ubicacion, ' — reactivada el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM ubicacion_reactivacion r
+                JOIN ubicacion ub ON ub.id_ubicacion = r.id_ubicacion
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
                 SELECT CAST('ORDEN_COMPRA' AS VARCHAR),
                        CAST(oc.id_orden_compra AS BIGINT),
                        CAST(CONCAT('Orden de compra #', oc.id_orden_compra, ' — ', pr.razon_social) AS VARCHAR),

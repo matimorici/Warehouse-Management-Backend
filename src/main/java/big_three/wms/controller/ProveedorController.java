@@ -42,6 +42,12 @@ public class ProveedorController {
         return ResponseEntity.ok(proveedorService.update(id, dto));
     }
 
+    /** Vuelve a activar un proveedor dado de baja (solo ADMINISTRADOR, como toda escritura de proveedores). */
+    @PostMapping("/{id}/reactivar")
+    public ResponseEntity<ProveedorResponseDTO> reactivar(@PathVariable Long id) {
+        return ResponseEntity.ok(proveedorService.reactivar(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         proveedorService.deleteById(id);

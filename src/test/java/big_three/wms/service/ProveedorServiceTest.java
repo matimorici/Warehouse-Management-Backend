@@ -1,5 +1,9 @@
 package big_three.wms.service;
 
+import java.time.LocalDateTime;
+import org.mockito.ArgumentCaptor;
+import big_three.wms.repository.ProveedorReactivacionRepository;
+import big_three.wms.model.ProveedorReactivacion;
 import big_three.wms.dto.ProveedorCreateDTO;
 import big_three.wms.dto.ProveedorResponseDTO;
 import big_three.wms.model.Proveedor;
@@ -35,6 +39,9 @@ class ProveedorServiceTest {
 
     @Mock
     private CurrentUserProvider currentUserProvider;
+
+    @Mock
+    private ProveedorReactivacionRepository proveedorReactivacionRepository;
 
     @InjectMocks
     private ProveedorService proveedorService;
@@ -199,5 +206,34 @@ class ProveedorServiceTest {
         assertEquals(2L, proveedor.getIdUsuarioBaja());
         verify(proveedorRepository).save(proveedor);
         verify(proveedorRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void reactivar_deletedSupplier_clearsBajaAndRecordsHistory() {
+        Proveedor borrado = proveedor(1L, "20-12345678-9");
+        borrado.setFechaBaja(LocalDateTime.of(2026, 3, 1, 10, 0));
+        borrado.setIdUsuarioBaja(2L);
+        when(proveedorRepository.findById(1L)).thenReturn(Optional.of(borrado));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(7L);
+        when(proveedorRepository.save(any(Proveedor.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProveedorResponseDTO response = proveedorService.reactivar(1L);
+
+        assertEquals(1L, response.getIdProveedor());
+        assertNull(borrado.getFechaBaja());
+        assertNull(borrado.getIdUsuarioBaja());
+        ArgumentCaptor<ProveedorReactivacion> captor = ArgumentCaptor.forClass(ProveedorReactivacion.class);
+        verify(proveedorReactivacionRepository).save(captor.capture());
+        assertEquals(1L, captor.getValue().getIdProveedor());
+        assertEquals(2L, captor.getValue().getIdUsuarioBajaAnterior());
+        assertEquals(7L, captor.getValue().getIdUsuarioReactivacion());
+    }
+
+    @Test
+    void reactivar_activeSupplier_throws() {
+        when(proveedorRepository.findById(1L)).thenReturn(Optional.of(proveedor(1L, "20-12345678-9")));
+
+        assertThrows(IllegalArgumentException.class, () -> proveedorService.reactivar(1L));
+        verify(proveedorReactivacionRepository, never()).save(any());
     }
 }

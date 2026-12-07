@@ -263,4 +263,13 @@ class ProductControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("Producto no encontrado"));
     }
+
+    @Test
+    void reactivar_returns200() throws Exception {
+        when(productService.reactivar(1L)).thenReturn(response());
+
+        mockMvc.perform(post("/api/productos/1/reactivar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idProducto").value(1));
+    }
 }

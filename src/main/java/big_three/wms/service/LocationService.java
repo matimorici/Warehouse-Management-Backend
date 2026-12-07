@@ -1,6 +1,8 @@
 package big_three.wms.service;
 
 
+import big_three.wms.repository.UbicacionReactivacionRepository;
+import big_three.wms.model.UbicacionReactivacion;
 import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Location;
 import big_three.wms.dto.LocationCreateDTO;
@@ -20,10 +22,13 @@ public class LocationService {
 
     private final LocationRepository locationRepository;
     private final CurrentUserProvider currentUserProvider;
+    private final UbicacionReactivacionRepository ubicacionReactivacionRepository;
 
-    public LocationService(LocationRepository locationRepository, CurrentUserProvider currentUserProvider) {
+    public LocationService(LocationRepository locationRepository, CurrentUserProvider currentUserProvider,
+                           UbicacionReactivacionRepository ubicacionReactivacionRepository) {
         this.locationRepository = locationRepository;
         this.currentUserProvider = currentUserProvider;
+        this.ubicacionReactivacionRepository = ubicacionReactivacionRepository;
     }
 
     public LocationResponseDTO create(LocationCreateDTO dto) {
@@ -63,6 +68,31 @@ public class LocationService {
         l.setDeletedDateTime(LocalDateTime.now());
         l.setIdDeletedByUser(currentUserProvider.requireCurrentUserId());
         locationRepository.save(l);
+    }
+
+    /**
+     * Vuelve a activar una ubicación dada de baja. Guarda antes la baja que se deshace en
+     * ubicacion_reactivacion.
+     */
+    @Transactional
+    public LocationResponseDTO reactivar(Long id) {
+        Location l = locationRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Ubicación no encontrada"));
+        if (l.getDeletedDateTime() == null) {
+            throw new IllegalArgumentException("La ubicación ya está activa");
+        }
+
+        UbicacionReactivacion registro = new UbicacionReactivacion();
+        registro.setIdUbicacion(id);
+        registro.setFechaBajaAnterior(l.getDeletedDateTime());
+        registro.setIdUsuarioBajaAnterior(l.getIdDeletedByUser());
+        registro.setFechaReactivacion(LocalDateTime.now());
+        registro.setIdUsuarioReactivacion(currentUserProvider.requireCurrentUserId());
+        ubicacionReactivacionRepository.save(registro);
+
+        l.setDeletedDateTime(null);
+        l.setIdDeletedByUser(null);
+        return convertToResponseDTO(locationRepository.save(l));
     }
 
     private LocationResponseDTO convertToResponseDTO(Location location) {
