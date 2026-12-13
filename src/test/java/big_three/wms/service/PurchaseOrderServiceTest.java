@@ -1,5 +1,7 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.ProductoSinProveedorException;
+import big_three.wms.exception.ConflictException;
 import big_three.wms.dto.PurchaseOrderCreateDTO;
 import big_three.wms.dto.PurchaseOrderLineCreateDTO;
 import big_three.wms.dto.PurchaseOrderResponseDTO;
@@ -12,6 +14,7 @@ import big_three.wms.repository.PurchaseOrderRepository;
 import big_three.wms.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -47,6 +50,13 @@ class PurchaseOrderServiceTest {
 
     @InjectMocks
     private PurchaseOrderService purchaseOrderService;
+
+    @SuppressWarnings("unchecked")
+    private List<PurchaseOrderLine> lineasGuardadas() {
+        ArgumentCaptor<List<PurchaseOrderLine>> captor = ArgumentCaptor.forClass(List.class);
+        verify(purchaseOrderLineRepository).saveAll(captor.capture());
+        return captor.getValue();
+    }
 
     private PurchaseOrderLineCreateDTO line(Long idProduct, int amount) {
         PurchaseOrderLineCreateDTO line = new PurchaseOrderLineCreateDTO();
@@ -90,6 +100,8 @@ class PurchaseOrderServiceTest {
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(1L, 1L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(true);
     }
 
     @Test
@@ -112,9 +124,12 @@ class PurchaseOrderServiceTest {
         assertNull(response.getReceptionDateTime());
 
         verify(purchaseOrderRepository).save(argThat(o -> o.getIdSupplier() == 1L && o.getStatus() == PurchaseOrder.Status.PENDIENTE));
-        verify(purchaseOrderLineRepository).save(argThat(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 1L));
-        verify(purchaseOrderLineRepository).save(argThat(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
-        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+        List<PurchaseOrderLine> guardadas = lineasGuardadas();
+        assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 1L));
+        assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
+        // Lo pedido queda como cantidad pendiente hasta que se reciba.
+        verify(productService).ajustarStock(1L, 0, 2);
+        verify(productService).ajustarStock(2L, 0, 5);
     }
 
     @Test
@@ -211,10 +226,11 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    void update_pendiente_replacesLinesWithoutStockAdjustment() {
+    void update_pendiente_replacesLinesAndMovesPendiente() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.PENDIENTE)));
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(true);
 
         List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
         List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
@@ -223,48 +239,60 @@ class PurchaseOrderServiceTest {
         PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
 
         verify(purchaseOrderLineRepository).deleteAll(oldLines);
-        verify(purchaseOrderLineRepository).save(argThat(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
-        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+        List<PurchaseOrderLine> guardadas = lineasGuardadas();
+        assertTrue(guardadas.stream().anyMatch(l -> l.getIdPurchaseOrder() == 10L && l.getIdProduct() == 2L));
+        verify(productService).revertirStock(1L, 0, -3);
+        verify(productService).ajustarStock(2L, 0, 4);
         assertEquals(1, response.getLines().size());
         assertEquals(2L, response.getLines().get(0).getIdProduct());
     }
 
     @Test
-    void update_recibida_reversesOldLinesAndAppliesNewDeltas() {
+    void update_recibida_throwsAndDoesNotTouchStock() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.RECIBIDA)));
-        when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
-        when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
 
-        List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
-        List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
-        when(purchaseOrderLineRepository.findByIdPurchaseOrder(10L)).thenReturn(oldLines, newLines);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.update(10L, orderDto(1L, line(2L, 4))));
 
-        PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
-
-        verify(productService).ajustarStock(1L, -3, 0);
-        verify(purchaseOrderLineRepository).deleteAll(oldLines);
-        verify(productService).ajustarStock(2L, 4, 0);
-        assertEquals(1, response.getLines().size());
-        assertEquals(2L, response.getLines().get(0).getIdProduct());
+        assertEquals("Solo se puede editar una orden de compra pendiente", ex.getMessage());
+        verify(purchaseOrderLineRepository, never()).deleteAll(any());
+        verify(productService, never()).revertirStock(anyLong(), anyInt(), anyInt());
+        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
     }
 
     @Test
-    void update_recibida_keepsReceivedDateTime() {
-        PurchaseOrder received = order(10L, PurchaseOrder.Status.RECIBIDA);
-        LocalDateTime reception = LocalDateTime.of(2026, 1, 10, 9, 30);
-        received.setReceivedDateTime(reception);
-        when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(received));
+    void update_cancelada_throws() {
+        when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.CANCELADA)));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.update(10L, orderDto(1L, line(2L, 4))));
+
+        assertEquals("Solo se puede editar una orden de compra pendiente", ex.getMessage());
+        verify(purchaseOrderRepository, never()).save(any());
+    }
+
+    @Test
+    void create_productNotSoldBySupplier_throwsWithIds() {
         when(proveedorRepository.existsByIdProveedorAndFechaBajaIsNull(1L)).thenReturn(true);
         when(productRepository.existsByIdProductoAndFechaBajaIsNull(2L)).thenReturn(true);
+        when(productRepository.isSoldBySupplier(2L, 1L)).thenReturn(false);
 
-        List<PurchaseOrderLine> oldLines = List.of(savedLine(10L, 1L, 3));
-        List<PurchaseOrderLine> newLines = List.of(savedLine(10L, 2L, 4));
-        when(purchaseOrderLineRepository.findByIdPurchaseOrder(10L)).thenReturn(oldLines, newLines);
+        ProductoSinProveedorException ex = assertThrows(ProductoSinProveedorException.class,
+                () -> purchaseOrderService.create(orderDto(1L, line(2L, 4))));
 
-        PurchaseOrderResponseDTO response = purchaseOrderService.update(10L, orderDto(1L, line(2L, 4)));
+        assertEquals(2L, ex.getIdProducto());
+        assertEquals(1L, ex.getIdProveedor());
+        verify(purchaseOrderRepository, never()).save(any());
+        verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
+    }
 
-        assertEquals(reception, received.getReceivedDateTime());
-        assertEquals(reception, response.getReceptionDateTime());
+    @Test
+    void create_repeatedProduct_throwsBeforeSaving() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> purchaseOrderService.create(orderDto(1L, line(2L, 1), line(2L, 4))));
+
+        assertTrue(ex.getMessage().contains("repetido"));
+        verify(purchaseOrderRepository, never()).save(any());
     }
 
     @Test
@@ -272,7 +300,7 @@ class PurchaseOrderServiceTest {
         when(purchaseOrderRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(RuntimeException.class, () -> purchaseOrderService.update(99L, orderDto(1L, line(1L, 2))));
-        verify(purchaseOrderLineRepository, never()).save(any());
+        verify(purchaseOrderLineRepository, never()).saveAll(any());
         verify(purchaseOrderLineRepository, never()).deleteAll(any());
     }
 
@@ -286,7 +314,7 @@ class PurchaseOrderServiceTest {
 
         assertEquals("Orden de compra no encontrada", ex.getMessage());
         verify(purchaseOrderRepository, never()).save(any());
-        verify(purchaseOrderLineRepository, never()).save(any());
+        verify(purchaseOrderLineRepository, never()).saveAll(any());
     }
 
     @Test
@@ -299,8 +327,8 @@ class PurchaseOrderServiceTest {
         LocalDateTime before = LocalDateTime.now();
         PurchaseOrderResponseDTO response = purchaseOrderService.receive(10L);
 
-        verify(productService).ajustarStock(1L, 3, 0);
-        verify(productService).ajustarStock(2L, 5, 0);
+        verify(productService).ajustarStock(1L, 3, -3);
+        verify(productService).ajustarStock(2L, 5, -5);
         assertEquals("RECIBIDA", response.getStatus());
         assertNotNull(order.getReceivedDateTime());
         assertFalse(order.getReceivedDateTime().isBefore(before));
@@ -322,7 +350,7 @@ class PurchaseOrderServiceTest {
     void receive_cancelled_throws() {
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order(10L, PurchaseOrder.Status.CANCELADA)));
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> purchaseOrderService.receive(10L));
+        ConflictException ex = assertThrows(ConflictException.class, () -> purchaseOrderService.receive(10L));
 
         assertEquals("No se puede recibir una orden cancelada", ex.getMessage());
         verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
@@ -358,8 +386,8 @@ class PurchaseOrderServiceTest {
 
         purchaseOrderService.deleteById(10L);
 
-        verify(productService).ajustarStock(1L, -3, 0);
-        verify(productService).ajustarStock(2L, -5, 0);
+        verify(productService).revertirStock(1L, -3, 0);
+        verify(productService).revertirStock(2L, -5, 0);
         assertNotNull(order.getDeletedDateTime());
         assertEquals(7L, order.getIdDeletedByUser());
         verify(purchaseOrderRepository).save(order);
@@ -368,7 +396,7 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
-    void deleteById_pendiente_doesNotAdjustStockAndMarksDeleted() {
+    void deleteById_pendiente_releasesPendienteAndMarksDeleted() {
         PurchaseOrder order = order(10L, PurchaseOrder.Status.PENDIENTE);
         when(purchaseOrderRepository.findById(10L)).thenReturn(Optional.of(order));
         List<PurchaseOrderLine> lines = List.of(savedLine(10L, 1L, 3));
@@ -377,6 +405,7 @@ class PurchaseOrderServiceTest {
 
         purchaseOrderService.deleteById(10L);
 
+        verify(productService).revertirStock(1L, 0, -3);
         verify(productService, never()).ajustarStock(anyLong(), anyInt(), anyInt());
         assertNotNull(order.getDeletedDateTime());
         assertEquals(7L, order.getIdDeletedByUser());

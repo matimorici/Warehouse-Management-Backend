@@ -101,6 +101,17 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
 
 - [X] **Docs for the review points (3 & 4).** (3) The old `stock` FK `ON DELETE CASCADE` note referred to the former physical delete; product deletion is now logical (1B), so that manual delete path no longer exists. (4) README migrations section notes Flyway Community has no auto-rollback; recovery is a compensating `V<n+1>`.
 
+## Revisión de lógica y rendimiento (diciembre 2026)
+
+- [X] Correcciones 01–09 en `docs/correcciones/` (stock atómico, usuario de la sesión, bajas de producto, edición de órdenes, productos repetidos, códigos de error, índices V6, guardado en lote, config).
+- [X] Correr `./mvnw test` y las pruebas manuales de 01 y 08 (suite completa en verde; retiros simultáneos y edición de órdenes probados sobre PostgreSQL).
+- [X] Significado de `cantidad_pendiente`: unidades pedidas a proveedores y no recibidas (`docs/correcciones/10-cantidad-pendiente.md`, migración V7).
+- [X] Decisiones: los operarios pueden sobrescribir el stock disponible; proveedor validado en órdenes de compra con proveedores adicionales (13); errores de negocio 409 (12); paginación de movimientos físicos (14).
+- [X] `UNIQUE` en `usuario.cuil` (V10, `docs/correcciones/16-cuil-unico.md`). Antes de actualizar una base existente hay que revisar que no tenga CUIL duplicados: la migración se detiene si los hay.
+- [ ] Cambio de contraseña: no existe ningún endpoint. Idea acordada: que el `ADMINISTRADOR` le asigne una nueva al usuario (útil sobre todo al reactivarlo). Definir la implementación.
+- [ ] Frontend: adaptar a los cambios de API de esta revisión (lista en `docs/correcciones/README.md`) y mostrar la hora de `X-Reporte-Datos-Hasta`.
+- [X] Caché de reportes por período con vistas materializadas + `@Scheduled` (`docs/correcciones/15-cache-de-reportes.md`, V9).
+
 ## Baja lógica y reportes (feature en curso)
 
 - [X] **1A — Migración V5, usuario actual y baja lógica de órdenes.**
@@ -122,7 +133,7 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
   - [X] `PickOrderService`, `PurchaseOrderService`, `PhysicalMovementService`, `SupplierRatingService` y `BarcodeService`: chequeos de recurso activo y mensajes existentes.
   - [X] Tests de services/controllers/seguridad y documentación (`AGENTS.md`, `README.md`).
 - [ ] **Pendientes de baja lógica (post-1B).**
-  - [ ] Reactivación: no hay endpoint ni flujo para volver a activar una fila dada de baja (habría que limpiar `fecha_baja`/`id_usuario_baja` con reglas de negocio).
+  - [X] Reactivación de usuarios: `POST /api/usuarios/{id}/reactivar` con historial en `usuario_reactivacion` (`docs/correcciones/17-reactivar-usuarios.md`). Productos, proveedores y ubicaciones: mismo patrón (`docs/correcciones/18-reactivar-productos-proveedores-ubicaciones.md`).
   - [ ] Sesiones abiertas: una sesión iniciada antes de la baja sigue válida hasta expirar (90 min); evaluar invalidación explícita de sesiones al dar de baja un usuario.
   - [X] Auditoría de bajas: `GET /api/reportes/auditoria/bajas` (prompt 5) consulta las bajas de las seis tablas. Sigue sin haber historial de creación/modificación ni de cambios posteriores a la baja.
 - [X] **2 — Reportes de inventario (prompt 2).**
@@ -162,7 +173,7 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
 - [ ] **Pendientes de reportes (evolución).**
   - [ ] Reportes adicionales que se definan (por ejemplo movimientos por período).
   - [ ] Base de datos de test con Testcontainers (mismo ítem 8 de seguridad; no implementar ahora).
-  - [ ] Reactivación de registros dados de baja (hoy CUIL/CUIT/código de barras quedan bloqueados por unicidad global).
+  - [X] Reactivación de registros dados de baja: usuarios (17) y productos, proveedores y ubicaciones (18).
   - [ ] Revocación de sesiones abiertas al dar de baja un usuario (hoy siguen válidas hasta expirar).
   - [ ] Futuro: kardex de stock para evolución histórica (hoy `stock` es un snapshot y no hay historial de cantidades).
   - [ ] Futuro: endpoint de cancelación de órdenes de compra (hasta entonces `ordenesCanceladas` será 0).

@@ -102,22 +102,29 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `POST` | `/api/auth/logout` | Cierra la sesión |
 | `POST` | `/api/usuarios` | Crea un usuario |
 | `GET` | `/api/usuarios[/{id}]` | Lista usuarios activos o busca uno por ID |
+| `POST` | `/api/usuarios/{id}/reactivar` | Reactiva un usuario dado de baja (queda registrado) |
 | `DELETE` | `/api/usuarios/{id}` | Baja lógica del usuario |
 | `POST` | `/api/productos` | Crea un producto y su stock |
 | `GET` | `/api/productos[/{id}]` | Lista productos con stock o busca uno por ID |
 | `PUT` | `/api/productos/{id}` | Actualiza un producto |
 | `DELETE` | `/api/productos/{id}` | Baja lógica (solo sin stock disponible) |
+| `POST` | `/api/productos/{id}/reactivar` | Reactiva un producto dado de baja (su proveedor tiene que estar activo) |
 | `GET` | `/api/productos/{id}/stock` | Consulta el stock |
 | `PUT` | `/api/productos/{id}/stock` | Actualiza el stock |
 | `GET` | `/api/productos/{id}/barcode` | Devuelve el código de barras como PNG |
+| `GET` | `/api/productos/{id}/proveedores` | Proveedores del producto (principal + adicionales) |
+| `POST` | `/api/productos/{id}/proveedores/{idProveedor}` | Agrega un proveedor adicional al producto |
+| `DELETE` | `/api/productos/{id}/proveedores/{idProveedor}` | Quita un proveedor adicional (sin órdenes pendientes) |
 | `POST` | `/api/proveedores` | Crea un proveedor |
 | `GET` | `/api/proveedores[/{id}]` | Lista proveedores activos o busca uno por ID |
 | `PUT` | `/api/proveedores/{id}` | Actualiza un proveedor |
 | `DELETE` | `/api/proveedores/{id}` | Baja lógica (sin productos activos ni órdenes pendientes) |
+| `POST` | `/api/proveedores/{id}/reactivar` | Reactiva un proveedor dado de baja |
 | `POST` | `/api/ubicaciones` | Crea una ubicación |
 | `GET` | `/api/ubicaciones[/{id}]` | Lista ubicaciones activas o busca una por ID |
 | `PUT` | `/api/ubicaciones/{id}` | Actualiza una ubicación |
 | `DELETE` | `/api/ubicaciones/{id}` | Baja lógica (sin productos activos en la ubicación) |
+| `POST` | `/api/ubicaciones/{id}/reactivar` | Reactiva una ubicación dada de baja |
 | `POST` | `/api/valoraciones-proveedor` | Crea una valoración |
 | `GET` | `/api/valoraciones-proveedor[/{id}]` | Lista valoraciones (acepta `?idSupplier=`) o busca una por ID |
 | `PUT` | `/api/valoraciones-proveedor/{id}` | Actualiza una valoración (no cambia el proveedor) |
@@ -128,20 +135,46 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 | `DELETE` | `/api/ordenes-retiro/{id}` | Baja lógica y revierte stock |
 | `POST` | `/api/ordenes-compra` | Crea una orden de compra |
 | `GET` | `/api/ordenes-compra[/{id}]` | Lista órdenes (resumen) o busca una con líneas |
-| `PUT` | `/api/ordenes-compra/{id}` | Actualiza una orden de compra |
+| `PUT` | `/api/ordenes-compra/{id}` | Actualiza una orden de compra (solo si está `PENDIENTE`) |
 | `PUT` | `/api/ordenes-compra/{id}/recibir` | Marca la orden como recibida y suma stock |
 | `DELETE` | `/api/ordenes-compra/{id}` | Baja lógica y revierte stock si fue recibida |
 | `POST` | `/api/movimientos-fisicos` | Registra un movimiento físico (append-only) |
-| `GET` | `/api/movimientos-fisicos` | Lista movimientos (append-only); filtros `?idProduct=`, `?idUser=`, `?from=&to=` |
+| `GET` | `/api/movimientos-fisicos` | Lista paginada de movimientos, más recientes primero (`?page=0&size=50`, máx. 200); filtros `?idProduct=`, `?idUser=`, `?from=&to=` |
 | `GET` | `/api/reportes/**` | Reportes de solo lectura (detalle en `AGENTS.md`) |
+| `POST` | `/api/reportes/refrescar` | Recalcula ya los reportes por período (se recalculan solos cada 30 min) |
 
 - Si `codigoBarras` se omite o va vacío al crear un producto, se genera automáticamente con formato `INT-XXXXXX`.
-- Crear o actualizar una orden de retiro resta `cantidadDisponible` y suma `cantidadPendiente`; al darla de baja se revierte.
-- Recibir una orden de compra suma `cantidadDisponible`; si ya fue recibida, actualizarla revierte y reaplica el stock, y al darla de baja se revierte.
+- `cantidadPendiente` son las unidades pedidas a proveedores que todavía no llegaron: crear una orden de compra la suma, recibirla pasa esas unidades a `cantidadDisponible` y darla de baja estando pendiente la descuenta.
+- Crear o actualizar una orden de retiro resta `cantidadDisponible` (no toca `cantidadPendiente`); al darla de baja se revierte.
+- El operario de una orden de retiro y el usuario de un movimiento físico salen de la sesión, no del body.
+- Una orden de compra solo acepta productos que vende su proveedor (principal o adicional); si no, responde `409` con `codigo: "PRODUCTO_SIN_PROVEEDOR"`, `idProducto` e `idProveedor` para ofrecer asociarlos.
+- Solo las órdenes de compra `PENDIENTE` se pueden editar; al dar de baja una recibida se descuenta lo que había sumado a `cantidadDisponible`.
 - Los `DELETE` de usuarios, productos, proveedores, ubicaciones y órdenes son bajas lógicas.
 - Los errores de validación devuelven `400` con mensajes en español.
+- Un recurso inexistente o dado de baja devuelve `404`; un conflicto con una restricción de la base, `409`.
+
+## Reportes
+
+Solo los ve el administrador. Hay dos tipos:
+
+- **Estado actual** (stock bajo, stock por proveedor, ubicación de productos, ocupación), productos sin rotación y auditoría de bajas: se consultan en el momento.
+- **Por período** (más retirados, retiros por período, actividad por operario, resumen de compras y ranking de proveedores): leen totales por día ya calculados, para no recorrer todas las órdenes en cada consulta.
+
+Esos totales se recalculan solos cada 30 minutos, o al momento con `POST /api/reportes/refrescar`. Por eso los reportes por período pueden estar un poco atrasados respecto del stock: el header `X-Reporte-Datos-Hasta` indica hasta qué hora están actualizados. La frecuencia se cambia con `app.reportes.refresco-cron`.
+
+Está pensado para escalar: con pocos datos la diferencia casi no se nota, pero crece con la cantidad de órdenes.
+
+## Bajas y reactivaciones
+
+Usuarios, productos, proveedores, ubicaciones y órdenes no se borran: se marcan como dados de baja, para conservar el historial y no romper los registros que dependen de ellos.
+
+- Usuarios, productos, proveedores y ubicaciones se pueden reactivar. Queda registrado quién lo hizo y cuándo.
+- Las órdenes no se reactivan: al darlas de baja se revierte su efecto en el stock, así que hay que crear una nueva.
+- Un usuario reactivado conserva su contraseña anterior. Todavía no hay forma de cambiarla desde la API (ver `TODO.md`).
+- Si se da de alta un CUIL, CUIT o código de barras que pertenece a un registro dado de baja, la API responde `409` con su id para ofrecer reactivarlo.
 
 ## Documentación adicional
 
 - `AGENTS.md`: referencia técnica detallada (entidades, reglas de negocio, tests, seguridad y convenciones).
 - `TODO.md`: backlog y pendientes del proyecto.
+- `docs/correcciones/`: correcciones de lógica de negocio y rendimiento (qué, por qué y cómo), cambios visibles para el frontend y decisiones pendientes.

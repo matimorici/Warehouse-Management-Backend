@@ -13,7 +13,9 @@ import big_three.wms.dto.report.StockBajoDTO;
 import big_three.wms.dto.report.StockPorProveedorDTO;
 import big_three.wms.dto.report.UbicacionOcupacionDTO;
 import big_three.wms.model.Role;
+import big_three.wms.exception.ConflictException;
 import big_three.wms.service.ReportService;
+import big_three.wms.service.ReporteRefrescoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -29,7 +31,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,7 +51,47 @@ class ReportControllerTest {
     private ReportService reportService;
 
     @MockitoBean
+    private ReporteRefrescoService reporteRefrescoService;
+
+    @MockitoBean
     private UserDetailsService userDetailsService;
+
+    @Test
+    void periodReport_includesDatosHastaHeader() throws Exception {
+        when(reporteRefrescoService.datosHasta()).thenReturn(LocalDateTime.of(2026, 12, 7, 10, 30));
+        when(reportService.findRetirosPorPeriodo(null, null, null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/reportes/retiros/por-periodo"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ReportController.HEADER_DATOS_HASTA, "2026-12-07T10:30"));
+    }
+
+    @Test
+    void liveReport_hasNoDatosHastaHeader() throws Exception {
+        when(reportService.findStockBajo(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/reportes/stock-bajo"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(ReportController.HEADER_DATOS_HASTA));
+    }
+
+    @Test
+    void refrescar_returnsDatosHasta() throws Exception {
+        when(reporteRefrescoService.refrescar()).thenReturn(LocalDateTime.of(2026, 12, 7, 11, 0));
+
+        mockMvc.perform(post("/api/reportes/refrescar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datosHasta").value("2026-12-07T11:00:00"));
+    }
+
+    @Test
+    void refrescar_alreadyRunning_returns409() throws Exception {
+        when(reporteRefrescoService.refrescar())
+                .thenThrow(new ConflictException("Ya hay una actualización de reportes en curso"));
+
+        mockMvc.perform(post("/api/reportes/refrescar").with(csrf()))
+                .andExpect(status().isConflict());
+    }
 
     @Test
     void stockBajo_returns200WithFields() throws Exception {

@@ -1,5 +1,6 @@
 package big_three.wms.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -7,7 +8,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+// cantidadPendiente no se carga a mano: la calculan las órdenes de compra (ver
+// docs/correcciones/11-pendiente-no-editable.md). Si un frontend viejo la manda, se ignora.
 @Data
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ProductCreateDTO {
 
     @NotBlank(message = "El nombre del producto no puede estar vacío")
@@ -30,7 +34,4 @@ public class ProductCreateDTO {
 
     @Min(value = 0, message = "La cantidad disponible no puede ser negativa")
     private Integer cantidadDisponible;
-
-    @Min(value = 0, message = "La cantidad pendiente no puede ser negativa")
-    private Integer cantidadPendiente;
 }

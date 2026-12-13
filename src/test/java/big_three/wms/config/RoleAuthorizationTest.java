@@ -5,10 +5,12 @@ import big_three.wms.service.LocationService;
 import big_three.wms.service.PhysicalMovementService;
 import big_three.wms.service.PickOrderService;
 import big_three.wms.service.ProductService;
+import big_three.wms.service.ProductoProveedorService;
 import big_three.wms.service.BarcodeService;
 import big_three.wms.service.ProveedorService;
 import big_three.wms.service.PurchaseOrderService;
 import big_three.wms.service.ReportService;
+import big_three.wms.service.ReporteRefrescoService;
 import big_three.wms.service.SupplierRatingService;
 import big_three.wms.service.UserService;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,10 +44,12 @@ class RoleAuthorizationTest {
     @MockitoBean private PhysicalMovementService physicalMovementService;
     @MockitoBean private PickOrderService pickOrderService;
     @MockitoBean private ProductService productService;
+    @MockitoBean private ProductoProveedorService productoProveedorService;
     @MockitoBean private BarcodeService barcodeService;
     @MockitoBean private ProveedorService proveedorService;
     @MockitoBean private PurchaseOrderService purchaseOrderService;
     @MockitoBean private ReportService reportService;
+    @MockitoBean private ReporteRefrescoService reporteRefrescoService;
     @MockitoBean private SupplierRatingService supplierRatingService;
     @MockitoBean private UserDetailsService userDetailsService;
 
@@ -75,6 +79,16 @@ class RoleAuthorizationTest {
             "GET,/api/movimientos-fisicos,OPERARIO,true",
             "GET,/api/productos,ADMINISTRADOR,true",
             "GET,/api/productos,ANONIMO,false",
+            "POST,/api/productos/1/reactivar,OPERARIO,true",
+            "POST,/api/ubicaciones/1/reactivar,OPERARIO,true",
+            "POST,/api/proveedores/1/reactivar,OPERARIO,false",
+            "POST,/api/proveedores/1/reactivar,ADMINISTRADOR,true",
+            "POST,/api/usuarios/1/reactivar,ADMINISTRADOR,true",
+            "POST,/api/usuarios/1/reactivar,OPERARIO,false",
+            "GET,/api/productos/1/proveedores,OPERARIO,true",
+            "POST,/api/productos/1/proveedores/2,OPERARIO,true",
+            "DELETE,/api/productos/1/proveedores/2,ADMINISTRADOR,true",
+            "POST,/api/productos/1/proveedores/2,ANONIMO,false",
             "GET,/api/reportes/stock-bajo,ADMINISTRADOR,true",
             "GET,/api/reportes/stock-bajo,OPERARIO,false",
             "GET,/api/reportes/stock-bajo,ANONIMO,false",
@@ -108,6 +122,9 @@ class RoleAuthorizationTest {
             "GET,/api/reportes/auditoria/bajas,ADMINISTRADOR,true",
             "GET,/api/reportes/auditoria/bajas,OPERARIO,false",
             "GET,/api/reportes/auditoria/bajas,ANONIMO,false",
+            "POST,/api/reportes/refrescar,ADMINISTRADOR,true",
+            "POST,/api/reportes/refrescar,OPERARIO,false",
+            "POST,/api/reportes/refrescar,ANONIMO,false",
             "GET,/api/ubicaciones,ANONIMO,false",
             "GET,/api/ruta-inexistente,ANONIMO,false",
             "POST,/api/auth/login,ANONIMO,true"

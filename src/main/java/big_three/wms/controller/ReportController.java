@@ -12,24 +12,49 @@ import big_three.wms.dto.report.StockBajoDTO;
 import big_three.wms.dto.report.StockPorProveedorDTO;
 import big_three.wms.dto.report.UbicacionOcupacionDTO;
 import big_three.wms.service.ReportService;
+import big_three.wms.service.ReporteRefrescoService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reportes")
 public class ReportController {
 
-    private final ReportService reportService;
+    /** Hasta cuándo están actualizados los datos de los reportes por período (ISO-8601). */
+    public static final String HEADER_DATOS_HASTA = "X-Reporte-Datos-Hasta";
 
-    public ReportController(ReportService reportService) {
+    private final ReportService reportService;
+    private final ReporteRefrescoService reporteRefrescoService;
+
+    public ReportController(ReportService reportService, ReporteRefrescoService reporteRefrescoService) {
         this.reportService = reportService;
+        this.reporteRefrescoService = reporteRefrescoService;
+    }
+
+    // Los reportes por período leen totales precalculados (V9): el header indica de cuándo son.
+    private <T> ResponseEntity<T> conDatosHasta(T body) {
+        LocalDateTime datosHasta = reporteRefrescoService.datosHasta();
+        ResponseEntity.BodyBuilder respuesta = ResponseEntity.ok();
+        if (datosHasta != null) {
+            respuesta.header(HEADER_DATOS_HASTA, datosHasta.toString());
+        }
+        return respuesta.body(body);
+    }
+
+    /** Recalcula ya los reportes por período, sin esperar al cron. */
+    @PostMapping("/refrescar")
+    public ResponseEntity<Map<String, LocalDateTime>> refrescar() {
+        return ResponseEntity.ok(Map.of("datosHasta", reporteRefrescoService.refrescar()));
     }
 
     @GetMapping("/stock-bajo")
@@ -59,7 +84,7 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Integer limit) {
-        return ResponseEntity.ok(reportService.findProductosMasRetirados(from, to, limit));
+        return conDatosHasta(reportService.findProductosMasRetirados(from, to, limit));
     }
 
     @GetMapping("/productos/sin-rotacion")
@@ -75,28 +100,28 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String agrupacion) {
-        return ResponseEntity.ok(reportService.findRetirosPorPeriodo(from, to, agrupacion));
+        return conDatosHasta(reportService.findRetirosPorPeriodo(from, to, agrupacion));
     }
 
     @GetMapping("/operarios/actividad")
     public ResponseEntity<List<ActividadOperarioDTO>> operariosActividad(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok(reportService.findActividadOperarios(from, to));
+        return conDatosHasta(reportService.findActividadOperarios(from, to));
     }
 
     @GetMapping("/ordenes-compra/resumen")
     public ResponseEntity<List<OrdenCompraResumenDTO>> ordenesCompraResumen(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok(reportService.findOrdenesCompraResumen(from, to));
+        return conDatosHasta(reportService.findOrdenesCompraResumen(from, to));
     }
 
     @GetMapping("/proveedores/ranking")
     public ResponseEntity<List<ProveedorRankingDTO>> proveedoresRanking(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok(reportService.findProveedoresRanking(from, to));
+        return conDatosHasta(reportService.findProveedoresRanking(from, to));
     }
 
     @GetMapping("/auditoria/bajas")

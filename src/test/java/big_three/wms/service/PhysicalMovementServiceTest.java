@@ -1,6 +1,8 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PhysicalMovementCreateDTO;
+import big_three.wms.dto.PageResponseDTO;
 import big_three.wms.dto.PhysicalMovementResponseDTO;
 import big_three.wms.model.Location;
 import big_three.wms.model.PhysicalMovement;
@@ -10,12 +12,17 @@ import big_three.wms.repository.LocationRepository;
 import big_three.wms.repository.PhysicalMovementRepository;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.UserRepository;
+import big_three.wms.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,6 +47,9 @@ class PhysicalMovementServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private PhysicalMovementService movementService;
 
@@ -48,7 +58,6 @@ class PhysicalMovementServiceTest {
         dto.setIdProduct(1L);
         dto.setIdLocationFrom(10L);
         dto.setIdLocationTo(20L);
-        dto.setIdUser(30L);
         return dto;
     }
 
@@ -67,6 +76,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.of(new User()));
         when(movementRepository.save(any(PhysicalMovement.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -88,7 +98,7 @@ class PhysicalMovementServiceTest {
     void create_productNotFound_throws() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -99,7 +109,7 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de origen no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -109,6 +119,7 @@ class PhysicalMovementServiceTest {
     void create_withoutSourceLocation_skipsSourceValidation() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.of(new User()));
         when(movementRepository.save(any(PhysicalMovement.class))).thenAnswer(inv -> inv.getArgument(0));
         PhysicalMovementCreateDTO dto = dto();
@@ -126,7 +137,7 @@ class PhysicalMovementServiceTest {
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de destino no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -137,9 +148,10 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -149,7 +161,7 @@ class PhysicalMovementServiceTest {
     void create_deletedProductIsTreatedAsNotFound() {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Producto no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -161,7 +173,7 @@ class PhysicalMovementServiceTest {
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Ubicación de destino no encontrada", ex.getMessage());
         verify(movementRepository, never()).save(any());
@@ -172,57 +184,65 @@ class PhysicalMovementServiceTest {
         when(productRepository.findByIdProductoAndFechaBajaIsNull(1L)).thenReturn(Optional.of(new Product()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(10L)).thenReturn(Optional.of(new Location()));
         when(locationRepository.findByIdAndDeletedDateTimeIsNull(20L)).thenReturn(Optional.of(new Location()));
+        when(currentUserProvider.requireCurrentUserId()).thenReturn(30L);
         when(userRepository.findByIdUsuarioAndFechaBajaIsNull(30L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> movementService.create(dto()));
+        NotFoundException ex = assertThrows(NotFoundException.class, () -> movementService.create(dto()));
 
         assertEquals("Usuario no encontrado", ex.getMessage());
         verify(movementRepository, never()).save(any());
     }
 
-    @Test
-    void findAll_mapsToDtos() {
-        when(movementRepository.findAll()).thenReturn(List.of(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
-
-        List<PhysicalMovementResponseDTO> response = movementService.findAll();
-
-        assertEquals(1, response.size());
-        assertEquals(1L, response.get(0).getIdProduct());
-        assertEquals(30L, response.get(0).getIdUser());
+    private Page<PhysicalMovement> pagina(PhysicalMovement... movimientos) {
+        return new PageImpl<>(List.of(movimientos), PageRequest.of(0, 50), movimientos.length);
     }
 
     @Test
-    void findByIdProduct_returnsList() {
-        when(movementRepository.findByIdProductOrderByDateTimeDesc(1L))
-                .thenReturn(List.of(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
+    void findAll_returnsPageNewestFirst() {
+        when(movementRepository.findPage(PageRequest.of(0, 50)))
+                .thenReturn(pagina(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
 
-        List<PhysicalMovementResponseDTO> response = movementService.findByIdProduct(1L);
+        PageResponseDTO<PhysicalMovementResponseDTO> response = movementService.findAll(0, 50);
 
-        assertEquals(1, response.size());
-        assertEquals(20L, response.get(0).getIdLocationTo());
+        assertEquals(1, response.getContent().size());
+        assertEquals(1L, response.getContent().get(0).getIdProduct());
+        assertEquals(30L, response.getContent().get(0).getIdUser());
+        assertEquals(0, response.getPage());
+        assertEquals(50, response.getSize());
+        assertEquals(1, response.getTotalElements());
+        assertEquals(1, response.getTotalPages());
     }
 
     @Test
-    void findByIdUser_returnsList() {
-        when(movementRepository.findByIdUserOrderByDateTimeDesc(30L))
-                .thenReturn(List.of(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
+    void findByIdProduct_returnsPage() {
+        when(movementRepository.findPageByIdProduct(1L, PageRequest.of(2, 10)))
+                .thenReturn(pagina(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
 
-        List<PhysicalMovementResponseDTO> response = movementService.findByIdUser(30L);
+        PageResponseDTO<PhysicalMovementResponseDTO> response = movementService.findByIdProduct(1L, 2, 10);
 
-        assertEquals(1, response.size());
-        assertEquals(10L, response.get(0).getIdLocationFrom());
+        assertEquals(20L, response.getContent().get(0).getIdLocationTo());
     }
 
     @Test
-    void findByDateTimeRange_returnsList() {
+    void findByIdUser_returnsPage() {
+        when(movementRepository.findPageByIdUser(30L, PageRequest.of(0, 50)))
+                .thenReturn(pagina(movement(LocalDateTime.of(2026, 9, 22, 10, 0))));
+
+        PageResponseDTO<PhysicalMovementResponseDTO> response = movementService.findByIdUser(30L, 0, 50);
+
+        assertEquals(10L, response.getContent().get(0).getIdLocationFrom());
+    }
+
+    @Test
+    void findByDateTimeRange_returnsPage() {
         LocalDateTime from = LocalDateTime.of(2026, 9, 1, 0, 0);
         LocalDateTime to = LocalDateTime.of(2026, 9, 30, 23, 59);
-        when(movementRepository.findByDateTimeBetweenOrderByIdProductAscDateTimeAsc(from, to))
-                .thenReturn(List.of(movement(to)));
+        when(movementRepository.findPageByDateTimeRange(from, to, PageRequest.of(0, 50)))
+                .thenReturn(pagina(movement(to)));
 
-        List<PhysicalMovementResponseDTO> response = movementService.findByDateTimeRange(from, to);
+        PageResponseDTO<PhysicalMovementResponseDTO> response = movementService.findByDateTimeRange(from, to, 0, 50);
 
-        assertEquals(1, response.size());
+        assertEquals(1, response.getContent().size());
     }
 
     @Test
@@ -230,8 +250,21 @@ class PhysicalMovementServiceTest {
         LocalDateTime from = LocalDateTime.of(2026, 9, 1, 0, 0);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> movementService.findByDateTimeRange(from, null));
+                () -> movementService.findByDateTimeRange(from, null, 0, 50));
 
         assertEquals("Se requieren tanto fecha de inicio como de fin", ex.getMessage());
+    }
+
+    @Test
+    void findAll_negativePage_throws() {
+        assertThrows(IllegalArgumentException.class, () -> movementService.findAll(-1, 50));
+        verify(movementRepository, never()).findPage(any());
+    }
+
+    @Test
+    void findAll_sizeOutOfRange_throws() {
+        assertThrows(IllegalArgumentException.class, () -> movementService.findAll(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> movementService.findAll(0, 201));
+        verify(movementRepository, never()).findPage(any());
     }
 }

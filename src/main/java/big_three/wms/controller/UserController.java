@@ -36,6 +36,12 @@ public class UserController {
         return ResponseEntity.ok(userService.findById(id));
     }
 
+    /** Vuelve a activar un usuario dado de baja (solo ADMINISTRADOR, como todo /api/usuarios). */
+    @PostMapping("/{id}/reactivar")
+    public ResponseEntity<UserResponseDTO> reactivar(@PathVariable Long id) {
+        return ResponseEntity.ok(userService.reactivar(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         userService.deleteById(id);

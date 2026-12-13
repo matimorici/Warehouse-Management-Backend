@@ -127,4 +127,13 @@ class LocationControllerTest {
                 .andExpect(jsonPath("$.error")
                         .value("No se puede dar de baja una ubicación que contiene productos"));
     }
+
+    @Test
+    void reactivar_returns200() throws Exception {
+        when(locationService.reactivar(1L)).thenReturn(new LocationResponseDTO(1L, "Estante 1"));
+
+        mockMvc.perform(post("/api/ubicaciones/1/reactivar").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1));
+    }
 }

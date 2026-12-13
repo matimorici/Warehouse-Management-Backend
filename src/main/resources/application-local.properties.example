@@ -4,3 +4,5 @@
 # Solo desarrollo local (HTTP): desactiva el flag Secure de la cookie de sesion.
 # Sin esta linea, en un navegador que no trate localhost como excepcion, el login por HTTP puede no persistir.
 server.servlet.session.cookie.secure=false
+# Opcional: mostrar en consola el SQL que ejecuta Hibernate (apagado en application.properties).
+# spring.jpa.show-sql=true

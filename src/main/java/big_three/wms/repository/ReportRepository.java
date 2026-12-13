@@ -131,16 +131,15 @@ public interface ReportRepository extends Repository<Product, Long> {
                    p.nombre_producto AS "nombreProducto",
                    p.codigo_barras AS "codigoBarras",
                    (p.fecha_baja IS NULL) AS "activo",
-                   SUM(l.cantidad) AS "unidadesRetiradas",
-                   COUNT(DISTINCT o.id_orden_retiro) AS "cantidadOrdenes"
-            FROM orden_retiro o
-            JOIN linea_retiro l ON l.id_orden_retiro = o.id_orden_retiro
-            JOIN producto p ON p.id_producto = l.id_producto
-            WHERE o.fecha_baja IS NULL
-              AND o.fecha_hora >= :from
-              AND o.fecha_hora < :toExclusive
+                   CAST(SUM(r.unidades) AS bigint) AS "unidadesRetiradas",
+                   CAST(SUM(r.ordenes) AS bigint) AS "cantidadOrdenes"
+            FROM mv_retiro_dia_producto r
+            JOIN producto p ON p.id_producto = r.id_producto
+            WHERE TRUE
+              AND r.dia >= CAST(:from AS date)
+              AND r.dia < CAST(:toExclusive AS date)
             GROUP BY p.id_producto, p.nombre_producto, p.codigo_barras, p.fecha_baja
-            ORDER BY SUM(l.cantidad) DESC, p.nombre_producto ASC, p.id_producto ASC
+            ORDER BY SUM(r.unidades) DESC, p.nombre_producto ASC, p.id_producto ASC
             LIMIT :limit
             """, nativeQuery = true)
     List<ProductoMasRetiradoProjection> findProductosMasRetirados(
@@ -192,14 +191,13 @@ public interface ReportRepository extends Repository<Product, Long> {
      * filtra órdenes activas en el rango y agrupa/ordena por la primera columna.
      */
     @Query(value = """
-            SELECT CAST(date_trunc(CAST(:agrupacion AS text), o.fecha_hora) AS date) AS "periodo",
-                   COUNT(DISTINCT o.id_orden_retiro) AS "cantidadOrdenes",
-                   SUM(l.cantidad) AS "unidadesRetiradas"
-            FROM orden_retiro o
-            JOIN linea_retiro l ON l.id_orden_retiro = o.id_orden_retiro
-            WHERE o.fecha_baja IS NULL
-              AND o.fecha_hora >= :from
-              AND o.fecha_hora < :toExclusive
+            SELECT CAST(date_trunc(CAST(:agrupacion AS text), CAST(r.dia AS timestamp)) AS date) AS "periodo",
+                   CAST(SUM(r.ordenes) AS bigint) AS "cantidadOrdenes",
+                   CAST(SUM(r.unidades) AS bigint) AS "unidadesRetiradas"
+            FROM mv_retiro_dia_usuario r
+            WHERE TRUE
+              AND r.dia >= CAST(:from AS date)
+              AND r.dia < CAST(:toExclusive AS date)
             GROUP BY 1
             ORDER BY 1 ASC
             """, nativeQuery = true)
@@ -234,16 +232,15 @@ public interface ReportRepository extends Repository<Product, Long> {
      * {@code SUM} y {@code MAX}.
      */
     @Query(value = """
-            SELECT o.id_usuario AS "idUsuario",
-                   COUNT(DISTINCT o.id_orden_retiro) AS "cantidadRetiros",
-                   COALESCE(SUM(l.cantidad), 0) AS "unidadesRetiradas",
-                   MAX(o.fecha_hora) AS "ultimaActividad"
-            FROM orden_retiro o
-            LEFT JOIN linea_retiro l ON l.id_orden_retiro = o.id_orden_retiro
-            WHERE o.fecha_baja IS NULL
-              AND o.fecha_hora >= :from
-              AND o.fecha_hora < :toExclusive
-            GROUP BY o.id_usuario
+            SELECT r.id_usuario AS "idUsuario",
+                   CAST(SUM(r.ordenes) AS bigint) AS "cantidadRetiros",
+                   CAST(SUM(r.unidades) AS bigint) AS "unidadesRetiradas",
+                   MAX(r.ultima_actividad) AS "ultimaActividad"
+            FROM mv_retiro_dia_usuario r
+            WHERE TRUE
+              AND r.dia >= CAST(:from AS date)
+              AND r.dia < CAST(:toExclusive AS date)
+            GROUP BY r.id_usuario
             """, nativeQuery = true)
     List<RetirosUsuarioProjection> findRetirosPorUsuario(
             @Param("from") LocalDateTime from,
@@ -256,13 +253,14 @@ public interface ReportRepository extends Repository<Product, Long> {
      * rango y agrupando por usuario.
      */
     @Query(value = """
-            SELECT m.id_usuario AS "idUsuario",
-                   COUNT(*) AS "cantidadMovimientos",
-                   MAX(m.fecha_hora) AS "ultimaActividad"
-            FROM movimiento_fisico m
-            WHERE m.fecha_hora >= :from
-              AND m.fecha_hora < :toExclusive
-            GROUP BY m.id_usuario
+            SELECT r.id_usuario AS "idUsuario",
+                   CAST(SUM(r.movimientos) AS bigint) AS "cantidadMovimientos",
+                   MAX(r.ultima_actividad) AS "ultimaActividad"
+            FROM mv_movimiento_dia_usuario r
+            WHERE TRUE
+              AND r.dia >= CAST(:from AS date)
+              AND r.dia < CAST(:toExclusive AS date)
+            GROUP BY r.id_usuario
             """, nativeQuery = true)
     List<MovimientosUsuarioProjection> findMovimientosPorUsuario(
             @Param("from") LocalDateTime from,
@@ -277,32 +275,27 @@ public interface ReportRepository extends Repository<Product, Long> {
      * para las unidades, agrupando por proveedor.
      */
     @Query(value = """
+            WITH c AS (
+                SELECT r.*
+                FROM mv_compra_dia_proveedor r
+                WHERE TRUE
+                  AND r.dia >= CAST(:from AS date)
+                  AND r.dia < CAST(:toExclusive AS date)
+            )
             SELECT pr.id_proveedor AS "idProveedor",
                    pr.razon_social AS "razonSocial",
                    (pr.fecha_baja IS NULL) AS "activo",
-                   COUNT(DISTINCT o.id_orden_compra) FILTER (WHERE o.estado = 'PENDIENTE') AS "ordenesPendientes",
-                   COUNT(DISTINCT o.id_orden_compra) FILTER (WHERE o.estado = 'RECIBIDA') AS "ordenesRecibidas",
-                   COUNT(DISTINCT o.id_orden_compra) FILTER (WHERE o.estado = 'CANCELADA') AS "ordenesCanceladas",
-                   COALESCE(SUM(l.cantidad) FILTER (WHERE o.estado IN ('PENDIENTE', 'RECIBIDA')), 0) AS "unidadesPedidas",
-                   COALESCE(SUM(l.cantidad) FILTER (WHERE o.estado = 'RECIBIDA'), 0) AS "unidadesRecibidas"
+                   CAST(COALESCE(SUM(c.ordenes) FILTER (WHERE c.estado = 'PENDIENTE'), 0) AS bigint) AS "ordenesPendientes",
+                   CAST(COALESCE(SUM(c.ordenes) FILTER (WHERE c.estado = 'RECIBIDA'), 0) AS bigint) AS "ordenesRecibidas",
+                   CAST(COALESCE(SUM(c.ordenes) FILTER (WHERE c.estado = 'CANCELADA'), 0) AS bigint) AS "ordenesCanceladas",
+                   CAST(COALESCE(SUM(c.unidades) FILTER (WHERE c.estado IN ('PENDIENTE', 'RECIBIDA')), 0) AS bigint) AS "unidadesPedidas",
+                   CAST(COALESCE(SUM(c.unidades) FILTER (WHERE c.estado = 'RECIBIDA'), 0) AS bigint) AS "unidadesRecibidas"
             FROM proveedor pr
-            LEFT JOIN orden_compra o
-                   ON o.id_proveedor = pr.id_proveedor
-                  AND o.fecha_baja IS NULL
-                  AND o.fecha_hora >= :from
-                  AND o.fecha_hora < :toExclusive
-            LEFT JOIN linea_compra l ON l.id_orden_compra = o.id_orden_compra
+            LEFT JOIN c ON c.id_proveedor = pr.id_proveedor
             WHERE pr.fecha_baja IS NULL
-               OR EXISTS (
-                   SELECT 1
-                   FROM orden_compra o2
-                   WHERE o2.id_proveedor = pr.id_proveedor
-                     AND o2.fecha_baja IS NULL
-                     AND o2.fecha_hora >= :from
-                     AND o2.fecha_hora < :toExclusive
-               )
+               OR EXISTS (SELECT 1 FROM c c2 WHERE c2.id_proveedor = pr.id_proveedor)
             GROUP BY pr.id_proveedor, pr.razon_social, pr.fecha_baja
-            ORDER BY COALESCE(SUM(l.cantidad) FILTER (WHERE o.estado IN ('PENDIENTE', 'RECIBIDA')), 0) DESC,
+            ORDER BY COALESCE(SUM(c.unidades) FILTER (WHERE c.estado IN ('PENDIENTE', 'RECIBIDA')), 0) DESC,
                      pr.razon_social ASC,
                      pr.id_proveedor ASC
             """, nativeQuery = true)
@@ -325,19 +318,17 @@ public interface ReportRepository extends Repository<Product, Long> {
             WHERE pr.fecha_baja IS NULL
                OR EXISTS (
                    SELECT 1
-                   FROM valoracion_proveedor v
-                   WHERE v.id_proveedor = pr.id_proveedor
-                     AND v.fecha_hora >= :from
-                     AND v.fecha_hora < :toExclusive
+                   FROM mv_valoracion_dia_proveedor r
+                   WHERE r.id_proveedor = pr.id_proveedor
+                     AND r.dia >= CAST(:from AS date)
+                     AND r.dia < CAST(:toExclusive AS date)
                )
                OR EXISTS (
                    SELECT 1
-                   FROM orden_compra o
-                   WHERE o.id_proveedor = pr.id_proveedor
-                     AND o.fecha_baja IS NULL
-                     AND o.estado = 'RECIBIDA'
-                     AND o.fecha_recepcion >= :from
-                     AND o.fecha_recepcion < :toExclusive
+                   FROM mv_recepcion_dia_proveedor r
+                   WHERE r.id_proveedor = pr.id_proveedor
+                     AND r.dia >= CAST(:from AS date)
+                     AND r.dia < CAST(:toExclusive AS date)
                )
             ORDER BY pr.id_proveedor ASC
             """, nativeQuery = true)
@@ -352,13 +343,16 @@ public interface ReportRepository extends Repository<Product, Long> {
      * agrupando por proveedor con {@code COUNT} y {@code AVG}.
      */
     @Query(value = """
-            SELECT v.id_proveedor AS "idProveedor",
-                   COUNT(*) AS "cantidadValoraciones",
-                   CAST(AVG(v.tiempo_entrega) AS double precision) AS "promedioTiempoEntregaValorado"
-            FROM valoracion_proveedor v
-            WHERE v.fecha_hora >= :from
-              AND v.fecha_hora < :toExclusive
-            GROUP BY v.id_proveedor
+            SELECT r.id_proveedor AS "idProveedor",
+                   CAST(SUM(r.valoraciones) AS bigint) AS "cantidadValoraciones",
+                   CAST(SUM(r.suma_tiempo_entrega) AS double precision)
+                       / CAST(NULLIF(SUM(r.cantidad_tiempo_entrega), 0) AS double precision)
+                       AS "promedioTiempoEntregaValorado"
+            FROM mv_valoracion_dia_proveedor r
+            WHERE TRUE
+              AND r.dia >= CAST(:from AS date)
+              AND r.dia < CAST(:toExclusive AS date)
+            GROUP BY r.id_proveedor
             """, nativeQuery = true)
     List<ValoracionesProveedorProjection> findValoracionesPorProveedor(
             @Param("from") LocalDateTime from,
@@ -373,23 +367,30 @@ public interface ReportRepository extends Repository<Product, Long> {
      * calcular los días, agrupando por proveedor.
      */
     @Query(value = """
-            SELECT o.id_proveedor AS "idProveedor",
-                   COUNT(*) FILTER (
-                       WHERE o.fecha_recepcion >= :from
-                         AND o.fecha_recepcion < :toExclusive
-                   ) AS "ordenesRecibidas",
-                   CAST(AVG(EXTRACT(EPOCH FROM (o.fecha_recepcion - o.fecha_hora)) / 86400.0)
-                       FILTER (
-                           WHERE o.fecha_recepcion >= :from
-                             AND o.fecha_recepcion < :toExclusive
-                       ) AS double precision) AS "promedioDiasRecepcion",
-                   COUNT(*) FILTER (WHERE o.fecha_recepcion IS NULL) AS "recibidasSinFecha"
-            FROM orden_compra o
-            WHERE o.fecha_baja IS NULL
-              AND o.estado = 'RECIBIDA'
-              AND (o.fecha_recepcion IS NULL
-                   OR (o.fecha_recepcion >= :from AND o.fecha_recepcion < :toExclusive))
-            GROUP BY o.id_proveedor
+            WITH en_rango AS (
+                SELECT r.id_proveedor,
+                       SUM(r.ordenes) AS ordenes,
+                       SUM(r.suma_dias) AS suma_dias
+                FROM mv_recepcion_dia_proveedor r
+                WHERE TRUE
+                  AND r.dia >= CAST(:from AS date)
+                  AND r.dia < CAST(:toExclusive AS date)
+                GROUP BY r.id_proveedor
+            ),
+            sin_fecha AS (
+                SELECT o.id_proveedor, COUNT(*) AS cantidad
+                FROM orden_compra o
+                WHERE o.fecha_baja IS NULL
+                  AND o.estado = 'RECIBIDA'
+                  AND o.fecha_recepcion IS NULL
+                GROUP BY o.id_proveedor
+            )
+            SELECT COALESCE(e.id_proveedor, s.id_proveedor) AS "idProveedor",
+                   CAST(COALESCE(e.ordenes, 0) AS bigint) AS "ordenesRecibidas",
+                   CAST(e.suma_dias / NULLIF(e.ordenes, 0) AS double precision) AS "promedioDiasRecepcion",
+                   CAST(COALESCE(s.cantidad, 0) AS bigint) AS "recibidasSinFecha"
+            FROM en_rango e
+            FULL OUTER JOIN sin_fecha s ON s.id_proveedor = e.id_proveedor
             """, nativeQuery = true)
     List<OrdenesRecibidasProveedorProjection> findOrdenesRecibidasPorProveedor(
             @Param("from") LocalDateTime from,
@@ -415,6 +416,19 @@ public interface ReportRepository extends Repository<Product, Long> {
                 WHERE u.fecha_baja IS NOT NULL
                   AND u.fecha_baja >= :from
                   AND u.fecha_baja < :toExclusive
+                UNION ALL
+                -- Bajas de usuarios que después se reactivaron (V11): ya no están en
+                -- usuario.fecha_baja, pero la baja ocurrió y tiene que seguir auditada.
+                SELECT CAST('USUARIO' AS VARCHAR),
+                       CAST(r.id_usuario AS BIGINT),
+                       CAST(CONCAT(u.nombre, ' ', u.apellido, ' (', u.cuil, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM usuario_reactivacion r
+                JOIN usuario u ON u.id_usuario = r.id_usuario
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
                 UNION ALL
                 SELECT CAST('PRODUCTO' AS VARCHAR),
                        CAST(p.id_producto AS BIGINT),
@@ -445,6 +459,39 @@ public interface ReportRepository extends Repository<Product, Long> {
                 WHERE ub.fecha_baja IS NOT NULL
                   AND ub.fecha_baja >= :from
                   AND ub.fecha_baja < :toExclusive
+                UNION ALL
+                SELECT CAST('PRODUCTO' AS VARCHAR),
+                       CAST(r.id_producto AS BIGINT),
+                       CAST(CONCAT(p.nombre_producto, ' (', p.codigo_barras, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM producto_reactivacion r
+                JOIN producto p ON p.id_producto = r.id_producto
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
+                SELECT CAST('PROVEEDOR' AS VARCHAR),
+                       CAST(r.id_proveedor AS BIGINT),
+                       CAST(CONCAT(pr.razon_social, ' (', pr.cuit, ') — reactivado el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM proveedor_reactivacion r
+                JOIN proveedor pr ON pr.id_proveedor = r.id_proveedor
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
+                UNION ALL
+                SELECT CAST('UBICACION' AS VARCHAR),
+                       CAST(r.id_ubicacion AS BIGINT),
+                       CAST(CONCAT(ub.nombre_ubicacion, ' — reactivada el ',
+                                   TO_CHAR(r.fecha_reactivacion, 'YYYY-MM-DD HH24:MI')) AS VARCHAR),
+                       CAST(r.fecha_baja_anterior AS TIMESTAMP),
+                       CAST(r.id_usuario_baja_anterior AS BIGINT)
+                FROM ubicacion_reactivacion r
+                JOIN ubicacion ub ON ub.id_ubicacion = r.id_ubicacion
+                WHERE r.fecha_baja_anterior >= :from
+                  AND r.fecha_baja_anterior < :toExclusive
                 UNION ALL
                 SELECT CAST('ORDEN_COMPRA' AS VARCHAR),
                        CAST(oc.id_orden_compra AS BIGINT),

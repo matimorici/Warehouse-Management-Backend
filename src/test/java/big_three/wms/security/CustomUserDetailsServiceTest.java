@@ -67,4 +67,14 @@ class CustomUserDetailsServiceTest {
         assertThrows(UsernameNotFoundException.class,
                 () -> userDetailsService.loadUserByUsername("20-99999999-9"));
     }
+
+    @Test
+    void loadUserByUsername_cuilWithoutHyphens_findsUser() {
+        when(userRepository.findByCuil("20-12345678-9"))
+                .thenReturn(Optional.of(user("20-12345678-9", null)));
+
+        UserDetails details = userDetailsService.loadUserByUsername("20123456789");
+
+        assertEquals("20-12345678-9", details.getUsername());
+    }
 }

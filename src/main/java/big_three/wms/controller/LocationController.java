@@ -40,6 +40,12 @@ public class LocationController {
         return ResponseEntity.ok(locationService.update(id, dto));
     }
 
+    /** Vuelve a activar una ubicación dada de baja. */
+    @PostMapping("/{id}/reactivar")
+    public ResponseEntity<LocationResponseDTO> reactivar(@PathVariable Long id) {
+        return ResponseEntity.ok(locationService.reactivar(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         locationService.deleteById(id);

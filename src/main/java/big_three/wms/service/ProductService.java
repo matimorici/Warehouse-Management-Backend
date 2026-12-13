@@ -1,6 +1,12 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.DadoDeBajaException;
+import big_three.wms.repository.ProductoReactivacionRepository;
+import big_three.wms.model.ProductoReactivacion;
+import big_three.wms.exception.ConflictException;
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.model.Product;
+import big_three.wms.model.PurchaseOrder;
 import big_three.wms.model.Product.OrigenCodigoBarras;
 import big_three.wms.model.Proveedor;
 import big_three.wms.model.Stock;
@@ -10,6 +16,7 @@ import big_three.wms.dto.StockResponseDTO;
 import big_three.wms.dto.StockUpdateDTO;
 import big_three.wms.repository.ProductRepository;
 import big_three.wms.repository.ProveedorRepository;
+import big_three.wms.repository.PurchaseOrderLineRepository;
 import big_three.wms.repository.StockRepository;
 import big_three.wms.security.CurrentUserProvider;
 import jakarta.transaction.Transactional;
@@ -25,32 +32,41 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProveedorRepository proveedorRepository;
     private final StockRepository stockRepository;
+    private final PurchaseOrderLineRepository purchaseOrderLineRepository;
+    private final ProductoReactivacionRepository productoReactivacionRepository;
     private final CurrentUserProvider currentUserProvider;
 
     public ProductService(ProductRepository productRepository,
                           ProveedorRepository proveedorRepository,
                           StockRepository stockRepository,
+                          PurchaseOrderLineRepository purchaseOrderLineRepository,
+                          ProductoReactivacionRepository productoReactivacionRepository,
                           CurrentUserProvider currentUserProvider) {
         this.productRepository = productRepository;
         this.proveedorRepository = proveedorRepository;
         this.stockRepository = stockRepository;
+        this.purchaseOrderLineRepository = purchaseOrderLineRepository;
+        this.productoReactivacionRepository = productoReactivacionRepository;
         this.currentUserProvider = currentUserProvider;
     }
 
     @Transactional
     public ProductResponseDTO create(ProductCreateDTO dto) {
         Proveedor proveedor = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(dto.getIdProveedor())
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
 
         String codigoBarras;
         OrigenCodigoBarras origen;
 
         if (dto.getCodigoBarras() != null && !dto.getCodigoBarras().isBlank()) {
-            if (productRepository.existsByCodigoBarras(dto.getCodigoBarras())) {
+            productRepository.findByCodigoBarras(dto.getCodigoBarras()).ifPresent(existente -> {
+                // Dado de baja: ofrecer reactivarlo (409 con el id) en vez de crear otro.
+                if (existente.getFechaBaja() != null) {
+                    throw DadoDeBajaException.producto(existente.getIdProducto(), dto.getCodigoBarras());
+                }
                 throw new IllegalArgumentException(
-                        "Ya existe un producto con ese código de barras (puede estar dado de baja): "
-                                + dto.getCodigoBarras());
-            }
+                        "Ya existe un producto con ese código de barras: " + dto.getCodigoBarras());
+            });
             codigoBarras = dto.getCodigoBarras();
             origen = OrigenCodigoBarras.FABRICANTE;
         } else {
@@ -69,7 +85,8 @@ public class ProductService {
         stock.setIdProducto(savedProduct.getIdProducto());
         stock.setFechaHora(LocalDateTime.now());
         stock.setCantidadDisponible(dto.getCantidadDisponible() != null ? dto.getCantidadDisponible() : 0);
-        stock.setCantidadPendiente(dto.getCantidadPendiente() != null ? dto.getCantidadPendiente() : 0);
+        // Un producto nuevo no tiene órdenes de compra: no hay nada pendiente de recibir.
+        stock.setCantidadPendiente(0);
         stockRepository.save(stock);
 
         return convertToResponseDTO(savedProduct, stock);
@@ -78,9 +95,9 @@ public class ProductService {
     @Transactional
     public ProductResponseDTO update(Long id, ProductCreateDTO dto) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
         Proveedor proveedor = proveedorRepository.findByIdProveedorAndFechaBajaIsNull(dto.getIdProveedor())
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
 
         if (dto.getCodigoBarras() != null && !dto.getCodigoBarras().isBlank()) {
             if (!p.getCodigoBarras().equals(dto.getCodigoBarras()) &&
@@ -111,9 +128,6 @@ public class ProductService {
         if (dto.getCantidadDisponible() != null) {
             stock.setCantidadDisponible(dto.getCantidadDisponible());
         }
-        if (dto.getCantidadPendiente() != null) {
-            stock.setCantidadPendiente(dto.getCantidadPendiente());
-        }
         stock.setFechaHora(LocalDateTime.now());
         stockRepository.save(stock);
 
@@ -142,17 +156,20 @@ public class ProductService {
     }
 
     public List<ProductResponseDTO> findAll() {
-        Map<Long, Stock> stockById = stockRepository.findAll().stream()
+        List<Product> activos = productRepository.findByFechaBajaIsNull();
+        // Solo el stock de los productos que se van a mostrar (antes traía también el de los
+        // dados de baja). Siguen siendo 2 consultas en total, sin N+1.
+        List<Long> ids = activos.stream().map(Product::getIdProducto).toList();
+        Map<Long, Stock> stockById = stockRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(Stock::getIdProducto, stock -> stock));
-        return productRepository.findByFechaBajaIsNull()
-                .stream()
+        return activos.stream()
                 .map(p -> convertToResponseDTO(p, stockById.get(p.getIdProducto())))
                 .collect(Collectors.toList());
     }
 
     public ProductResponseDTO findById(Long id) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
         Stock stock = stockRepository.findById(id).orElse(null);
         return convertToResponseDTO(p, stock);
     }
@@ -160,11 +177,16 @@ public class ProductService {
     @Transactional
     public void deleteById(Long id) {
         Product p = productRepository.findByIdProductoAndFechaBajaIsNull(id)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado para eliminar"));
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado para eliminar"));
 
         Stock stock = stockRepository.findById(id).orElse(null);
         if (stock != null && stock.getCantidadDisponible() > 0) {
             throw new IllegalArgumentException("No se puede dar de baja un producto con stock disponible");
+        }
+        // Si se espera recibirlo, la orden quedaría trabada: receive() exige producto activo.
+        if (purchaseOrderLineRepository.existsProductInActiveOrderWithStatus(id, PurchaseOrder.Status.PENDIENTE)) {
+            throw new IllegalArgumentException(
+                    "No se puede dar de baja un producto incluido en órdenes de compra pendientes");
         }
 
         p.setFechaBaja(LocalDateTime.now());
@@ -172,28 +194,87 @@ public class ProductService {
         productRepository.save(p);
     }
 
+    /**
+     * Vuelve a activar un producto dado de baja. Guarda antes la baja que se deshace en
+     * producto_reactivacion. El proveedor principal tiene que estar activo (si no, no se
+     * le podría comprar ni editar el producto). El stock se conserva tal como quedó.
+     */
+    @Transactional
+    public ProductResponseDTO reactivar(Long id) {
+        Product p = productRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Producto no encontrado"));
+        if (p.getFechaBaja() == null) {
+            throw new IllegalArgumentException("El producto ya está activo");
+        }
+        if (p.getProveedor().getFechaBaja() != null) {
+            throw new IllegalArgumentException(
+                    "El proveedor principal del producto está dado de baja: reactivarlo primero");
+        }
+
+        ProductoReactivacion registro = new ProductoReactivacion();
+        registro.setIdProducto(id);
+        registro.setFechaBajaAnterior(p.getFechaBaja());
+        registro.setIdUsuarioBajaAnterior(p.getIdUsuarioBaja());
+        registro.setFechaReactivacion(LocalDateTime.now());
+        registro.setIdUsuarioReactivacion(currentUserProvider.requireCurrentUserId());
+        productoReactivacionRepository.save(registro);
+
+        p.setFechaBaja(null);
+        p.setIdUsuarioBaja(null);
+        productRepository.save(p);
+        return convertToResponseDTO(p, stockRepository.findById(id).orElse(null));
+    }
+
+    /**
+     * Aplica un movimiento nuevo de stock (crear/editar un retiro, recibir una compra).
+     * Exige que el producto esté activo: no se opera sobre productos dados de baja.
+     */
     @Transactional
     public void ajustarStock(Long idProducto, int deltaDisponible, int deltaPendiente) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
-        Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
+        aplicarAjuste(idProducto, deltaDisponible, deltaPendiente);
+    }
+
+    /**
+     * Deshace un movimiento que ya se había aplicado (editar o dar de baja una orden).
+     * No exige que el producto siga activo: si se dio de baja después, la orden igual tiene
+     * que poder revertirse, si no queda trabada para siempre.
+     */
+    @Transactional
+    public void revertirStock(Long idProducto, int deltaDisponible, int deltaPendiente) {
+        aplicarAjuste(idProducto, deltaDisponible, deltaPendiente);
+    }
+
+    private void aplicarAjuste(Long idProducto, int deltaDisponible, int deltaPendiente) {
+        // Un único UPDATE atómico en lugar de leer, modificar en Java y guardar: así dos
+        // operaciones concurrentes sobre el mismo producto no se pisan.
+        int filas = stockRepository.ajustarCantidades(
+                idProducto, deltaDisponible, deltaPendiente, LocalDateTime.now());
+        if (filas == 0) {
+            throw motivoAjusteRechazado(idProducto, deltaDisponible);
+        }
+    }
+
+    // Solo se ejecuta cuando el UPDATE no aplicó: lee la fila para explicar por qué.
+    private RuntimeException motivoAjusteRechazado(Long idProducto, int deltaDisponible) {
+        Stock stock = stockRepository.findById(idProducto).orElse(null);
+        if (stock == null) {
+            return new NotFoundException("Stock no encontrado para producto " + idProducto);
+        }
         if (stock.getCantidadDisponible() + deltaDisponible < 0) {
-            throw new RuntimeException("Stock disponible insuficiente para producto " + idProducto);
+            return new ConflictException("Stock disponible insuficiente para producto " + idProducto);
         }
-        stock.setCantidadDisponible(stock.getCantidadDisponible() + deltaDisponible);
-        stock.setCantidadPendiente(stock.getCantidadPendiente() + deltaPendiente);
-        stock.setFechaHora(LocalDateTime.now());
-        stockRepository.save(stock);
+        return new ConflictException("Stock pendiente insuficiente para producto " + idProducto);
     }
 
     public StockResponseDTO findStockByIdProducto(Long idProducto) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
         Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
+                .orElseThrow(() -> new NotFoundException("Stock no encontrado para producto " + idProducto));
         return new StockResponseDTO(stock.getIdProducto(), stock.getFechaHora(),
                 stock.getCantidadDisponible(), stock.getCantidadPendiente());
     }
@@ -201,15 +282,12 @@ public class ProductService {
     @Transactional
     public StockResponseDTO updateStock(Long idProducto, StockUpdateDTO dto) {
         if (!productRepository.existsByIdProductoAndFechaBajaIsNull(idProducto)) {
-            throw new RuntimeException("Producto no encontrado");
+            throw new NotFoundException("Producto no encontrado");
         }
         Stock stock = stockRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Stock no encontrado para producto " + idProducto));
+                .orElseThrow(() -> new NotFoundException("Stock no encontrado para producto " + idProducto));
         if (dto.getCantidadDisponible() != null) {
             stock.setCantidadDisponible(dto.getCantidadDisponible());
-        }
-        if (dto.getCantidadPendiente() != null) {
-            stock.setCantidadPendiente(dto.getCantidadPendiente());
         }
         stock.setFechaHora(LocalDateTime.now());
         stockRepository.save(stock);

@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.PickOrderCreateDTO;
 import big_three.wms.dto.PickOrderLineCreateDTO;
 import big_three.wms.dto.PickOrderLineResponseDTO;
@@ -15,7 +16,11 @@ import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -44,31 +49,28 @@ public class PickOrderService {
 
     @Transactional
     public PickOrderResponseDTO create(PickOrderCreateDTO dto) {
-        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(dto.getIdUsuario())) {
-            throw new RuntimeException("Usuario no encontrado");
+        rechazarProductosRepetidos(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto);
+        // El operario de la orden es siempre el usuario de la sesión, nunca un id del body.
+        Long idUsuario = currentUserProvider.requireCurrentUserId();
+        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(idUsuario)) {
+            throw new NotFoundException("Usuario no encontrado");
         }
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(lineaRetiro.getIdProducto())) {
-                throw new RuntimeException("Producto no encontrado: " + lineaRetiro.getIdProducto());
+                throw new NotFoundException("Producto no encontrado: " + lineaRetiro.getIdProducto());
             }
         }
 
         PickOrder order = new PickOrder();
-        order.setIdUsuario(dto.getIdUsuario());
+        order.setIdUsuario(idUsuario);
         order.setFechaHora(LocalDateTime.now());
         PickOrder savedOrder = pickOrderRepository.save(order);
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            PickOrderLine line = new PickOrderLine();
-            line.setIdOrdenRetiro(savedOrder.getIdOrdenRetiro());
-            line.setIdProducto(lineaRetiro.getIdProducto());
-            line.setCantidad(lineaRetiro.getCantidad());
-            pickOrderLineRepository.save(line);
-        }
+        pickOrderLineRepository.saveAll(nuevasLineas(savedOrder.getIdOrdenRetiro(), dto.getLineasRetiro()));
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            productService.ajustarStock(lineaRetiro.getIdProducto(),
-                    -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
+        for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
+            // Un retiro solo descuenta disponible: no hay un paso posterior de "completar".
+            productService.ajustarStock(lineaRetiro.getIdProducto(), -lineaRetiro.getCantidad(), 0);
         }
 
         return buildResponse(savedOrder);
@@ -88,38 +90,30 @@ public class PickOrderService {
     @Transactional
     public PickOrderResponseDTO update(Long id, PickOrderCreateDTO dto) {
         PickOrder order = findActiveOrThrow(id);
+        rechazarProductosRepetidos(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto);
 
-        if (!userRepository.existsByIdUsuarioAndFechaBajaIsNull(dto.getIdUsuario())) {
-            throw new RuntimeException("Usuario no encontrado");
-        }
+        // La edición cambia solo las líneas: el operario que hizo el retiro se conserva.
         for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
             if (!productRepository.existsByIdProductoAndFechaBajaIsNull(lineaRetiro.getIdProducto())) {
-                throw new RuntimeException("Producto no encontrado: " + lineaRetiro.getIdProducto());
+                throw new NotFoundException("Producto no encontrado: " + lineaRetiro.getIdProducto());
             }
         }
 
-        order.setIdUsuario(dto.getIdUsuario());
-        pickOrderRepository.save(order);
-
         List<PickOrderLine> oldLines = pickOrderLineRepository.findByIdOrdenRetiro(id);
-        for (PickOrderLine oldLine : oldLines) {
-            productService.ajustarStock(oldLine.getIdProducto(),
-                    oldLine.getCantidad(), -oldLine.getCantidad());
+        for (PickOrderLine oldLine : porProducto(oldLines, PickOrderLine::getIdProducto)) {
+            productService.revertirStock(oldLine.getIdProducto(), oldLine.getCantidad(), 0);
         }
 
         pickOrderLineRepository.deleteAll(oldLines);
+        // Ejecuta los DELETE ya: si no, Hibernate manda los INSERT primero y una línea que
+        // se conserva (mismo producto) chocaría con la vieja por la clave primaria.
+        pickOrderLineRepository.flush();
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            PickOrderLine line = new PickOrderLine();
-            line.setIdOrdenRetiro(id);
-            line.setIdProducto(lineaRetiro.getIdProducto());
-            line.setCantidad(lineaRetiro.getCantidad());
-            pickOrderLineRepository.save(line);
-        }
+        pickOrderLineRepository.saveAll(nuevasLineas(id, dto.getLineasRetiro()));
 
-        for (PickOrderLineCreateDTO lineaRetiro : dto.getLineasRetiro()) {
-            productService.ajustarStock(lineaRetiro.getIdProducto(),
-                    -lineaRetiro.getCantidad(), lineaRetiro.getCantidad());
+        for (PickOrderLineCreateDTO lineaRetiro : porProducto(dto.getLineasRetiro(), PickOrderLineCreateDTO::getIdProducto)) {
+            // Un retiro solo descuenta disponible: no hay un paso posterior de "completar".
+            productService.ajustarStock(lineaRetiro.getIdProducto(), -lineaRetiro.getCantidad(), 0);
         }
 
         return buildResponse(order);
@@ -129,20 +123,48 @@ public class PickOrderService {
     public void deleteById(Long id) {
         PickOrder order = findActiveOrThrow(id);
         List<PickOrderLine> lines = pickOrderLineRepository.findByIdOrdenRetiro(id);
-        for (PickOrderLine line : lines) {
-            productService.ajustarStock(line.getIdProducto(),
-                    line.getCantidad(), -line.getCantidad());
+        for (PickOrderLine line : porProducto(lines, PickOrderLine::getIdProducto)) {
+            productService.revertirStock(line.getIdProducto(), line.getCantidad(), 0);
         }
         order.setFechaBaja(LocalDateTime.now());
         order.setIdUsuarioBaja(currentUserProvider.requireCurrentUserId());
         pickOrderRepository.save(order);
     }
 
+    private static List<PickOrderLine> nuevasLineas(Long idOrdenRetiro, List<PickOrderLineCreateDTO> lineas) {
+        return lineas.stream().map(lineaRetiro -> {
+            PickOrderLine line = new PickOrderLine();
+            line.setIdOrdenRetiro(idOrdenRetiro);
+            line.setIdProducto(lineaRetiro.getIdProducto());
+            line.setCantidad(lineaRetiro.getCantidad());
+            return line;
+        }).toList();
+    }
+
+    // La PK de las líneas es (orden, producto): un producto repetido haría fallar el INSERT
+    // con un error de base de datos (500). Se rechaza antes con un mensaje claro.
+    private static <T> void rechazarProductosRepetidos(List<T> lineas, Function<T, Long> idProducto) {
+        Set<Long> vistos = new HashSet<>();
+        for (T linea : lineas) {
+            Long id = idProducto.apply(linea);
+            if (!vistos.add(id)) {
+                throw new IllegalArgumentException(
+                        "El producto " + id + " está repetido en la orden; unificá las cantidades en una sola línea");
+            }
+        }
+    }
+
+    // Los ajustes de stock se aplican siempre en orden de idProducto: si dos órdenes tocan los
+    // mismos productos, bloquean las filas en el mismo orden y no se produce un deadlock.
+    private static <T> List<T> porProducto(List<T> lineas, Function<T, Long> idProducto) {
+        return lineas.stream().sorted(Comparator.comparing(idProducto)).toList();
+    }
+
     private PickOrder findActiveOrThrow(Long id) {
         PickOrder order = pickOrderRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Orden de retiro no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Orden de retiro no encontrada"));
         if (order.getFechaBaja() != null) {
-            throw new RuntimeException("Orden de retiro no encontrada");
+            throw new NotFoundException("Orden de retiro no encontrada");
         }
         return order;
     }

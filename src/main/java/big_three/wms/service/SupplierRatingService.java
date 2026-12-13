@@ -1,5 +1,6 @@
 package big_three.wms.service;
 
+import big_three.wms.exception.NotFoundException;
 import big_three.wms.dto.SupplierRatingCreateDTO;
 import big_three.wms.dto.SupplierRatingResponseDTO;
 import big_three.wms.model.Proveedor;
@@ -26,7 +27,7 @@ public class SupplierRatingService {
     @Transactional
     public SupplierRatingResponseDTO create (SupplierRatingCreateDTO dto){
         Proveedor supplier = supplierRepository.findByIdProveedorAndFechaBajaIsNull(dto.getIdSupplier())
-                .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+                .orElseThrow(() -> new NotFoundException("Proveedor no encontrado"));
 
         SupplierRating sr = new SupplierRating();
         sr.setIdSupplier(dto.getIdSupplier());
@@ -57,13 +58,13 @@ public class SupplierRatingService {
 
     public SupplierRatingResponseDTO findById(Long id) {
         SupplierRating sr = ratingRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Valoración no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Valoración no encontrada"));
         return convertToResponseDTO(sr);
     }
 
     public List<SupplierRatingResponseDTO> findBySupplier(Long idSupplier) {
         if (!supplierRepository.existsByIdProveedorAndFechaBajaIsNull(idSupplier)) {
-            throw new RuntimeException("Proveedor no encontrado");
+            throw new NotFoundException("Proveedor no encontrado");
         }
         return ratingRepository.findByIdSupplier(idSupplier)
                 .stream()
@@ -73,7 +74,7 @@ public class SupplierRatingService {
     @Transactional
     public SupplierRatingResponseDTO update(Long id, SupplierRatingCreateDTO dto){
         SupplierRating sr = ratingRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Valoración no encontrada"));
+                .orElseThrow(() -> new NotFoundException("Valoración no encontrada"));
         sr.setDeliveryMethod(dto.getDeliveryMethod());
         sr.setDeliveryTime(dto.getDeliveryTime());
         sr.setPriceQualityRatio(dto.getPriceQualityRatio());
@@ -85,7 +86,7 @@ public class SupplierRatingService {
     @Transactional
     public void deleteById(Long id) {
         if (!ratingRepository.existsById(id)) {
-            throw new RuntimeException("Valoración no encontrada para eliminar");
+            throw new NotFoundException("Valoración no encontrada para eliminar");
         }
         ratingRepository.deleteById(id);
     }
