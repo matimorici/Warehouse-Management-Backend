@@ -22,14 +22,14 @@ public class ReporteRefrescoService {
 
     private static final Logger log = LoggerFactory.getLogger(ReporteRefrescoService.class);
 
-    /** Nombres fijos (no vienen del usuario), por eso se pueden concatenar en el SQL. */
-    static final List<String> VISTAS = List.of(
-            "mv_retiro_dia_producto",
-            "mv_retiro_dia_usuario",
-            "mv_movimiento_dia_usuario",
-            "mv_compra_dia_proveedor",
-            "mv_recepcion_dia_proveedor",
-            "mv_valoracion_dia_proveedor");
+    /** Sentencias completas y fijas: no se arma SQL concatenando texto (regla S2077 de Sonar). */
+    static final List<String> REFRESCOS = List.of(
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_retiro_dia_producto",
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_retiro_dia_usuario",
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_movimiento_dia_usuario",
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_compra_dia_proveedor",
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_recepcion_dia_proveedor",
+            "REFRESH MATERIALIZED VIEW CONCURRENTLY mv_valoracion_dia_proveedor");
 
     private final JdbcTemplate jdbcTemplate;
     // Evita dos refrescos a la vez dentro de esta instancia (el cron y un pedido manual).
@@ -51,8 +51,8 @@ public class ReporteRefrescoService {
         }
         try {
             long inicio = System.currentTimeMillis();
-            for (String vista : VISTAS) {
-                jdbcTemplate.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY " + vista);
+            for (String refresco : REFRESCOS) {
+                jdbcTemplate.execute(refresco);
             }
             jdbcTemplate.update("UPDATE reporte_refresco SET fecha_hora = LOCALTIMESTAMP WHERE id = 1");
             LocalDateTime datosHasta = datosHasta();

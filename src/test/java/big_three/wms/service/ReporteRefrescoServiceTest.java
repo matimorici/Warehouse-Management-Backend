@@ -33,9 +33,12 @@ class ReporteRefrescoServiceTest {
 
         assertEquals(ahora, datosHasta);
         InOrder orden = inOrder(jdbcTemplate);
-        for (String vista : ReporteRefrescoService.VISTAS) {
-            orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY " + vista);
-        }
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_retiro_dia_producto");
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_retiro_dia_usuario");
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_movimiento_dia_usuario");
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_compra_dia_proveedor");
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_recepcion_dia_proveedor");
+        orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_valoracion_dia_proveedor");
         orden.verify(jdbcTemplate).update("UPDATE reporte_refresco SET fecha_hora = LOCALTIMESTAMP WHERE id = 1");
     }
 
