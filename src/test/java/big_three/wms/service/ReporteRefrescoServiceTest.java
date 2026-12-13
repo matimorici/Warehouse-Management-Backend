@@ -2,6 +2,7 @@ package big_three.wms.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -9,8 +10,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -39,7 +42,24 @@ class ReporteRefrescoServiceTest {
         orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_compra_dia_proveedor");
         orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_recepcion_dia_proveedor");
         orden.verify(jdbcTemplate).execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_valoracion_dia_proveedor");
-        orden.verify(jdbcTemplate).update("UPDATE reporte_refresco SET fecha_hora = LOCALTIMESTAMP WHERE id = 1");
+        orden.verify(jdbcTemplate).update(
+                eq("UPDATE reporte_refresco SET fecha_hora = ? WHERE id = 1"), any(LocalDateTime.class));
+    }
+
+    @Test
+    void refrescar_storesStartTimeNotEndTime() {
+        AtomicReference<LocalDateTime> primerRefresco = new AtomicReference<>();
+        doAnswer(invocation -> {
+            primerRefresco.compareAndSet(null, LocalDateTime.now());
+            Thread.sleep(5);
+            return null;
+        }).when(jdbcTemplate).execute(anyString());
+
+        service.refrescar();
+
+        ArgumentCaptor<LocalDateTime> guardada = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(jdbcTemplate).update(anyString(), guardada.capture());
+        assertFalse(guardada.getValue().isAfter(primerRefresco.get()));
     }
 
     @Test
@@ -56,6 +76,6 @@ class ReporteRefrescoServiceTest {
         doThrow(new RuntimeException("db caída")).when(jdbcTemplate).execute(anyString());
 
         assertDoesNotThrow(() -> service.refrescoProgramado());
-        verify(jdbcTemplate, never()).update(anyString());
+        verify(jdbcTemplate, never()).update(anyString(), any(LocalDateTime.class));
     }
 }
