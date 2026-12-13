@@ -7,7 +7,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,12 +53,13 @@ public class ReporteRefrescoService {
             // Se toma antes de refrescar: lo que se cargue mientras corre puede no entrar en
             // las vistas, así que la hora informada no puede ser posterior al inicio.
             LocalDateTime inicio = LocalDateTime.now();
+            long inicioMs = System.currentTimeMillis();
             for (String refresco : REFRESCOS) {
                 jdbcTemplate.execute(refresco);
             }
             jdbcTemplate.update("UPDATE reporte_refresco SET fecha_hora = ? WHERE id = 1", inicio);
             LocalDateTime datosHasta = datosHasta();
-            log.info("Reportes actualizados en {} ms (datos hasta {})", Duration.between(inicio, LocalDateTime.now()).toMillis(), datosHasta);
+            log.info("Reportes actualizados en {} ms (datos hasta {})", System.currentTimeMillis() - inicioMs, datosHasta);
             return datosHasta;
         } finally {
             enCurso.set(false);
