@@ -153,6 +153,26 @@ Todas las rutas están bajo `/api/`. CORS es global: permite el origen de `app.c
 - Los errores de validación devuelven `400` con mensajes en español.
 - Un recurso inexistente o dado de baja devuelve `404`; un conflicto con una restricción de la base, `409`.
 
+## Reportes
+
+Solo los ve el administrador. Hay dos tipos:
+
+- **Estado actual** (stock bajo, stock por proveedor, ubicación de productos, ocupación), productos sin rotación y auditoría de bajas: se consultan en el momento.
+- **Por período** (más retirados, retiros por período, actividad por operario, resumen de compras y ranking de proveedores): leen totales por día ya calculados, para no recorrer todas las órdenes en cada consulta.
+
+Esos totales se recalculan solos cada 30 minutos, o al momento con `POST /api/reportes/refrescar`. Por eso los reportes por período pueden estar un poco atrasados respecto del stock: el header `X-Reporte-Datos-Hasta` indica hasta qué hora están actualizados. La frecuencia se cambia con `app.reportes.refresco-cron`.
+
+Está pensado para escalar: con pocos datos la diferencia casi no se nota, pero crece con la cantidad de órdenes.
+
+## Bajas y reactivaciones
+
+Usuarios, productos, proveedores, ubicaciones y órdenes no se borran: se marcan como dados de baja, para conservar el historial y no romper los registros que dependen de ellos.
+
+- Usuarios, productos, proveedores y ubicaciones se pueden reactivar. Queda registrado quién lo hizo y cuándo.
+- Las órdenes no se reactivan: al darlas de baja se revierte su efecto en el stock, así que hay que crear una nueva.
+- Un usuario reactivado conserva su contraseña anterior. Todavía no hay forma de cambiarla desde la API (ver `TODO.md`).
+- Si se da de alta un CUIL, CUIT o código de barras que pertenece a un registro dado de baja, la API responde `409` con su id para ofrecer reactivarlo.
+
 ## Documentación adicional
 
 - `AGENTS.md`: referencia técnica detallada (entidades, reglas de negocio, tests, seguridad y convenciones).

@@ -4,9 +4,9 @@ Revisión del backend hecha en diciembre de 2026 sobre `main` (`7bd6578`). Cada 
 explica **qué estaba mal, por qué importa, cómo se resolvió** y qué tests cubren el
 cambio. Hay un commit por archivo, en el mismo orden.
 
-> **Importante:** estos cambios se hicieron sin poder compilar ni correr los tests (el
-> entorno no tenía acceso a Maven Central). Antes de pushear, correr `./mvnw test` y
-> probar a mano los casos que indica cada archivo, sobre todo 01 y 08.
+> **Estado:** la suite completa pasa y los casos principales (retiros simultáneos, edición
+> de órdenes, errores, bajas y reactivaciones, proveedores adicionales, paginación y
+> refresco de reportes) se probaron con la app levantada sobre PostgreSQL.
 
 ## Lógica de negocio
 
@@ -31,7 +31,7 @@ cambio. Hay un commit por archivo, en el mismo orden.
 | # | Archivo | Resumen |
 |---|---------|---------|
 | 07 | [07-indices.md](07-indices.md) | Migración V6: índices para los filtros de los reportes y búsquedas por CUIL; se borra un índice duplicado. |
-| 08 | [08-guardado-en-lote.md](08-guardado-en-lote.md) | Las líneas de órdenes se guardan en lote y sin `SELECT` previo. Incluye el arreglo del orden `DELETE`/`INSERT` al editar una orden (probable bug existente). |
+| 08 | [08-guardado-en-lote.md](08-guardado-en-lote.md) | Las líneas de órdenes se guardan en lote y sin `SELECT` previo. Incluye el arreglo del orden `DELETE`/`INSERT` al editar una orden. |
 | 09 | [09-config-y-listado-de-productos.md](09-config-y-listado-de-productos.md) | `show-sql` apagado en la config base; el listado de productos trae solo el stock de los activos. |
 | 14 | [14-paginacion-movimientos.md](14-paginacion-movimientos.md) | `GET /api/movimientos-fisicos` paginado (`page`, `size`), más recientes primero. |
 | 15 | [15-cache-de-reportes.md](15-cache-de-reportes.md) | Reportes por período desde vistas materializadas con totales diarios (V9), refresco cada 30 min o a pedido, header `X-Reporte-Datos-Hasta`. |
@@ -79,6 +79,9 @@ cambio. Hay un commit por archivo, en el mismo orden.
 
 ## Pendiente
 
+- Cambio de contraseña: que el administrador le asigne una nueva a un usuario (ver 17).
+- Cerrar las sesiones abiertas al dar de baja un usuario.
+- Adaptar el frontend a los cambios de arriba.
 - CUIL duplicados reales (casos de ANSES): hoy la base los rechaza; propuesta en 16.
 - Si el backend llega a correr en más de una instancia: ShedLock para el refresco de
   reportes (ver 15).

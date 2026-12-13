@@ -104,10 +104,12 @@ Build read-only reporting endpoints for the admin UI from the existing product, 
 ## Revisión de lógica y rendimiento (diciembre 2026)
 
 - [X] Correcciones 01–09 en `docs/correcciones/` (stock atómico, usuario de la sesión, bajas de producto, edición de órdenes, productos repetidos, códigos de error, índices V6, guardado en lote, config).
-- [ ] Correr `./mvnw test` y las pruebas manuales de 01 y 08 (los cambios se escribieron sin poder compilar).
+- [X] Correr `./mvnw test` y las pruebas manuales de 01 y 08 (suite completa en verde; retiros simultáneos y edición de órdenes probados sobre PostgreSQL).
 - [X] Significado de `cantidad_pendiente`: unidades pedidas a proveedores y no recibidas (`docs/correcciones/10-cantidad-pendiente.md`, migración V7).
 - [X] Decisiones: los operarios pueden sobrescribir el stock disponible; proveedor validado en órdenes de compra con proveedores adicionales (13); errores de negocio 409 (12); paginación de movimientos físicos (14).
-- [ ] `UNIQUE` en `usuario.cuil` tras verificar duplicados.
+- [X] `UNIQUE` en `usuario.cuil` (V10, `docs/correcciones/16-cuil-unico.md`). Antes de actualizar una base existente hay que revisar que no tenga CUIL duplicados: la migración se detiene si los hay.
+- [ ] Cambio de contraseña: no existe ningún endpoint. Idea acordada: que el `ADMINISTRADOR` le asigne una nueva al usuario (útil sobre todo al reactivarlo). Definir la implementación.
+- [ ] Frontend: adaptar a los cambios de API de esta revisión (lista en `docs/correcciones/README.md`) y mostrar la hora de `X-Reporte-Datos-Hasta`.
 - [X] Caché de reportes por período con vistas materializadas + `@Scheduled` (`docs/correcciones/15-cache-de-reportes.md`, V9).
 
 ## Baja lógica y reportes (feature en curso)

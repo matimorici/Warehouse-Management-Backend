@@ -53,10 +53,10 @@ Reactivar borra la baja de la fila del usuario, así que sin cambios desaparecer
 
 - **Tabla de historial y no columnas en `usuario`**: un usuario se puede dar de baja y
   reactivar varias veces; columnas como `fecha_reactivacion` solo guardarían la última.
-- **La contraseña no cambia**: si hace falta, se cambia con el flujo normal después de
-  reactivar.
-- **Solo usuarios por ahora**: productos, proveedores y ubicaciones siguen sin
-  reactivación (anotado en el TODO). Se puede hacer con el mismo patrón.
+- **La contraseña no cambia**: el usuario reactivado entra con la que tenía. Hoy no hay
+  forma de cambiarla desde la API; la idea es que el administrador le asigne una nueva
+  (pendiente, anotado en el TODO).
+- **Productos, proveedores y ubicaciones** se reactivan con el mismo patrón (ver 18).
 
 ## Archivos
 

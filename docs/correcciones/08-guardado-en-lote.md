@@ -40,8 +40,9 @@ que todavía no se borró:
   y fallaba ("deleted instance passed to merge" o similar);
 - con `persist` habría violado la clave primaria.
 
-**Este es probablemente un bug que ya existía** y que los tests unitarios no podían ver
-porque los repositorios están mockeados. Conviene probarlo a mano (ver abajo).
+Se probó después sobre PostgreSQL: en `main`, editar la cantidad de un producto que ya
+estaba en la orden funcionaba, así que el primer caso no llegó a ser un bug. El `flush`
+hace falta por el segundo, ya que ahora las líneas se guardan con `persist`.
 
 ### Solución
 

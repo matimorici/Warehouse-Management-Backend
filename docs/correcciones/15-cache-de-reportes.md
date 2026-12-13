@@ -55,6 +55,9 @@ datos anteriores hasta que termina).
 - **Frescura**: los reportes cacheados devuelven el header
   `X-Reporte-Datos-Hasta: 2026-12-07T11:00` (expuesto en CORS para Angular). El frontend
   puede mostrar "Datos actualizados a las 11:00" y un botón "Actualizar".
+- **Qué hora se informa**: la del **inicio** del refresco. Lo que se carga mientras corre
+  puede no entrar en los totales, así que informar la hora de fin prometería datos que
+  quizás no están.
 - Si un refresco falla, se loguea y los reportes siguen mostrando los últimos datos.
 
 Con una sola instancia del backend alcanza con el `AtomicBoolean` que evita dos
@@ -71,8 +74,22 @@ tiempo de entrega) y se compararon **las 8 consultas viejas contra las nuevas** 
 todos los casos. También se probó `REFRESH MATERIALIZED VIEW CONCURRENTLY` dentro y
 fuera de una transacción.
 
-Lo que **no** se pudo probar es el lado Java (compilar y correr los tests): hay que
-correr `./mvnw test` y probar `POST /api/reportes/refrescar` con la app levantada.
+Después se probó también con la app levantada: `POST /api/reportes/refrescar` actualiza
+los reportes y la suite completa pasa.
+
+## ¿Cuánto mejora?
+
+Medido en un PostgreSQL local con datos inventados de 2 años (mediana de 7 corridas; los
+resultados de ambas formas son iguales):
+
+| Retiros | Reporte (2 años) | Consulta directa | Con vistas | Refrescar las 6 vistas |
+|---------|------------------|------------------|------------|------------------------|
+| 5.000 | Más retirados | 7 ms | 4 ms | 133 ms |
+| 200.000 | Más retirados | 371 ms | 39 ms | 4,3 s |
+
+Con pocos datos casi no se nota: es una decisión pensada para escalar. A cambio, el
+refresco corre aunque nadie mire los reportes; si se consultan poco, conviene espaciar
+el cron.
 
 ## Archivos
 
